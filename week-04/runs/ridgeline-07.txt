@@ -1,0 +1,37 @@
+Sender:  logan.brooks@ridgelinehotels.example
+Subject: Days off
+Email:   week-04\ridgeline-hotels\sample-emails\07-logan-seasonal.eml
+Org:     ridgeline-hotels
+Model:   claude-sonnet-5
+hr_mcp_server: Organization: ridgeline-hotels
+hr_mcp_server: employees.csv: 12 employees; email column: Email Address; balance columns: PTO Days Remaining, Sick Days Remaining
+hr_mcp_server: --as-employee logan.brooks@ridgelinehotels.example matches no record in employees.csv; get_leave_balance will return an error.
+hr_mcp_server: Employee mode: get_leave_balance serves only logan.brooks@ridgelinehotels.example
+Tools:  search_policy, get_leave_balance, save_reply
+mcp.server.mcpserver.server: Tool 'get_leave_balance' failed: "Error executing tool get_leave_balance: No employee record matches 'logan.brooks@ridgelinehotels.example'. Do not state, estimate, or guess any leave balance for this person. Say that the balance could not be found and that a person from HR will check it."
+
+--- Step 1: get_leave_balance  [ERROR]
+Inputs: {}
+Result: Error executing tool get_leave_balance: No employee record matches 'logan.brooks@ridgelinehotels.example'. Do not state, estimate, or guess any leave balance for this person. Say that the balance could not be found and that a person from HR will check it.
+
+--- Step 2: save_reply
+Inputs: {"reply_text": "Hi Logan,\n\nThanks for reaching out, and congratulations on joining the team at the Durango hotel!\n\nI wasn't able to locate a leave balance record under your email address in our system, so I don't want to guess at a number. I've flagged this for our People and Culture team, and someone will follow up with you directly to confirm your PTO balance.\n\nThanks for your patience,\nHR Team", "needs_human_review": true}
+Result: Draft saved to week-04\drafts\20261115-195942-07-logan-seasonal.txt. It has not been sent.
+
+Claude: I've saved a draft reply for HR review. Since Logan's record couldn't be found in the system, I flagged it for a human follow-up rather than guessing at his PTO balance.
+
+=== Stopped: Claude finished and asked for no more tools.
+Tool calls: 2
+Tokens: 5,261 input, 462 output
+Draft file: week-04\drafts\20261115-195942-07-logan-seasonal.txt
+
+DRAFT
+Hi Logan,
+
+Thanks for reaching out, and congratulations on joining the team at the Durango hotel!
+
+I wasn't able to locate a leave balance record under your email address in our system, so I don't want to guess at a number. I've flagged this for our People and Culture team, and someone will follow up with you directly to confirm your PTO balance.
+
+Thanks for your patience,
+HR Team
+Needs human review: true

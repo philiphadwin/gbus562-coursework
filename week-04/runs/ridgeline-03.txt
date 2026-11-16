@@ -1,0 +1,67 @@
+Sender:  brittany.cole@ridgelinehotels.example
+Subject: Honeymoon
+Email:   week-04\ridgeline-hotels\sample-emails\03-brittany-honeymoon.eml
+Org:     ridgeline-hotels
+Model:   claude-sonnet-5
+hr_mcp_server: Organization: ridgeline-hotels
+hr_mcp_server: employees.csv: 12 employees; email column: Email Address; balance columns: PTO Days Remaining, Sick Days Remaining
+hr_mcp_server: Employee mode: get_leave_balance serves only brittany.cole@ridgelinehotels.example
+Tools:  search_policy, get_leave_balance, save_reply
+
+--- Step 1: get_leave_balance
+Inputs: {}
+Result: {
+  "email": "brittany.cole@ridgelinehotels.example",
+  "balances": {
+    "PTO Days Remaining": 4,
+    "Sick Days Remaining": 3
+  },
+  "details": {
+    "Employee Name": "Brittany Cole",
+    "Hotel": "Ridgeline Taos",
+    "Role": "Server",
+    "Supervisor": "Amanda Ross"
+  }
+}
+
+--- Step 2: search_policy
+Inputs: {"query": "requesting consecutive PTO days, insufficient balance options"}
+Result: {
+  "query": "requesting consecutive PTO days, insufficient balance options",
+  "results": [
+    {
+      "source": "pto-policy.html",
+      "title": "Paid Time Off (PTO) Policy",
+      "section": "Requesting PTO",
+      "similarity": 0.609,
+      "text": "Paid Time Off (PTO) Policy - Requesting PTO\...
+
+--- Step 3: save_reply
+Inputs: {"reply_text": "Hi Brittany,\n\nCongratulations on your upcoming wedding! Here's what I found:\n\n**Your current balance:** You have 4 PTO days remaining [pto-policy.html].\n\n**For the 6-day request:** Since you're short by 2 days, you have an option: you can borrow up to 3 PTO days from what you'll earn in the next six months. This requires your general manager's approval and must be requested at least 30 days in advance. If you leave Ridgeline before earning those days back, their value would be deducted from your final paycheck [pto-policy.html].\n\n**Timing note:** Since this would be a request of 5 or more consecutive days, it needs your supervisor's approval at least 30 days ahead of time — so since your honeymoon is in about two months, you're in good shape timing-wise, but I'd recommend submitting the request as soon as possible [pto-policy.html].\n\nTo move forward, I'd suggest submitting your PTO request through the scheduling system along with the borrowing request, and loop in your supervisor, Amanda Ross, for approval.\n\nCongratulations again, and let us know if you have any other questions!\n\nBest,\nHR Team", "needs_human_review": false}
+Result: Draft saved to week-04\drafts\20261115-194210-03-brittany-honeymoon.txt. It has not been sent.
+
+Claude: I've drafted the reply to Brittany explaining her current PTO balance (4 days), the option to borrow up to 3 additional days with GM approval for the shortfall, and the timing requirements for her request — all cited from the PTO policy. The draft has been saved for review.
+
+=== Stopped: Claude finished and asked for no more tools.
+Tool calls: 3
+Tokens: 7,838 input, 1,103 output
+Draft file: week-04\drafts\20261115-194210-03-brittany-honeymoon.txt
+
+DRAFT
+Hi Brittany,
+
+Congratulations on your upcoming wedding! Here's what I found:
+
+**Your current balance:** You have 4 PTO days remaining [pto-policy.html].
+
+**For the 6-day request:** Since you're short by 2 days, you have an option: you can borrow up to 3 PTO days from what you'll earn in the next six months. This requires your general manager's approval and must be requested at least 30 days in advance. If you leave Ridgeline before earning those days back, their value would be deducted from your final paycheck [pto-policy.html].
+
+**Timing note:** Since this would be a request of 5 or more consecutive days, it needs your supervisor's approval at least 30 days ahead of time — so since your honeymoon is in about two months, you're in good shape timing-wise, but I'd recommend submitting the request as soon as possible [pto-policy.html].
+
+To move forward, I'd suggest submitting your PTO request through the scheduling system along with the borrowing request, and loop in your supervisor, Amanda Ross, for approval.
+
+Congratulations again, and let us know if you have any other questions!
+
+Best,
+HR Team
+Needs human review: false

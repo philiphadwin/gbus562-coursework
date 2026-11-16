@@ -1,0 +1,68 @@
+Sender:  kevin.walsh@ridgelinehotels.example
+Subject: Time off for a funeral
+Email:   week-04\ridgeline-hotels\sample-emails\02-kevin-bereavement.eml
+Org:     ridgeline-hotels
+Model:   claude-sonnet-5
+hr_mcp_server: Organization: ridgeline-hotels
+hr_mcp_server: employees.csv: 12 employees; email column: Email Address; balance columns: PTO Days Remaining, Sick Days Remaining
+hr_mcp_server: Employee mode: get_leave_balance serves only kevin.walsh@ridgelinehotels.example
+Tools:  search_policy, get_leave_balance, save_reply
+
+--- Step 1: search_policy
+Inputs: {"query": "bereavement leave funeral time off"}
+Result: {
+  "query": "bereavement leave funeral time off",
+  "results": [
+    {
+      "source": "bereavement-and-family-leave.html",
+      "title": "Bereavement and Family Leave",
+      "section": "Bereavement leave",
+      "similarity": 0.677,
+      "text": "Bereavement and Family Leave - Bereavement leave...
+
+--- Step 2: get_leave_balance
+Inputs: {}
+Result: {
+  "email": "kevin.walsh@ridgelinehotels.example",
+  "balances": {
+    "PTO Days Remaining": 10,
+    "Sick Days Remaining": 6
+  },
+  "details": {
+    "Employee Name": "Kevin Walsh",
+    "Hotel": "Ridgeline Durango",
+    "Role": "Maintenance Technician",
+    "Supervisor": "Scott Bailey"
+  }
+}
+
+--- Step 3: save_reply
+Inputs: {"reply_text": "Hi Kevin,\n\nI'm so sorry to hear about the loss of your grandmother. Please accept my condolences.\n\nHere's what our policy says about bereavement leave:\n\n- For the death of a grandparent, you're entitled to up to 3 paid days off [bereavement-and-family-leave.html].\n- These days don't need to be taken consecutively, but must be used within 60 days of the death.\n- This leave is paid and does not reduce your PTO or sick leave balances [bereavement-and-family-leave.html].\n- No documentation is required — just let your supervisor (Scott Bailey) know as soon as you can [bereavement-and-family-leave.html].\n\nSo you can take up to 3 paid days, which you can arrange around the Saturday funeral in Albuquerque as needed. Please reach out to Scott to coordinate the specific days.\n\nWishing you and your family comfort during this difficult time.\n\nBest,\nPeople and Culture Team", "needs_human_review": false}
+Result: Draft saved to week-04\drafts\20261115-194056-02-kevin-bereavement.txt. It has not been sent.
+
+Claude: I've prepared the reply explaining Kevin's bereavement leave entitlement (up to 3 paid days for the loss of a grandparent, not deducted from PTO/sick balances) and saved it as a draft for review.
+
+=== Stopped: Claude finished and asked for no more tools.
+Tool calls: 3
+Tokens: 7,377 input, 859 output
+Draft file: week-04\drafts\20261115-194056-02-kevin-bereavement.txt
+
+DRAFT
+Hi Kevin,
+
+I'm so sorry to hear about the loss of your grandmother. Please accept my condolences.
+
+Here's what our policy says about bereavement leave:
+
+- For the death of a grandparent, you're entitled to up to 3 paid days off [bereavement-and-family-leave.html].
+- These days don't need to be taken consecutively, but must be used within 60 days of the death.
+- This leave is paid and does not reduce your PTO or sick leave balances [bereavement-and-family-leave.html].
+- No documentation is required — just let your supervisor (Scott Bailey) know as soon as you can [bereavement-and-family-leave.html].
+
+So you can take up to 3 paid days, which you can arrange around the Saturday funeral in Albuquerque as needed. Please reach out to Scott to coordinate the specific days.
+
+Wishing you and your family comfort during this difficult time.
+
+Best,
+People and Culture Team
+Needs human review: false

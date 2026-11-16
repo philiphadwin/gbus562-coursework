@@ -1,8 +1,10 @@
-"""Search Hartwell Foods' HR documents (the retrieval half of week-03/ask.py).
+"""Search an organization's HR documents (the retrieval half of week-03/ask.py).
 
 The HTML parsing, section chunking, Chroma index and fingerprint-based rebuild are adapted
 from week-03/ask.py. Differences:
-  - Only HTML is supported, because every HR document is HTML.
+  - HTML, Markdown and plain-text documents are supported (no PDF or Word).
+  - Each organization folder (see orgs.py) gets its own Chroma database, in
+    week-04/chroma_db/<organization folder name>/.
   - There is no Claude call here. search() returns the closest chunks, and the AI app that
     calls the MCP tool writes the answer and cites the files. So no API key is needed.
   - Nothing is printed to stdout. An MCP server running over stdio uses stdout for protocol
@@ -16,14 +18,12 @@ import re
 import sys
 from pathlib import Path
 
-HERE = Path(__file__).resolve().parent
-DOCS_DIR = HERE / "hartwell-hr" / "hr-docs"
-DB_DIR = HERE / "chroma_db"   # ignored by Git (.gitignore has chroma_db/)
-COLLECTION = "hartwell_hr_docs"
+COLLECTION = "hr_docs"         # one per database; each organization has its own database
+DOC_SUFFIXES = (".html", ".htm", ".md", ".markdown", ".txt")
 TOP_K = 4
 MAX_CHUNK_CHARS = 1500        # sections longer than this are split on paragraph boundaries
 MIN_INTRO_WORDS = 25          # text before the first heading is kept only if it's this long
-CHUNKER_VERSION = "1"         # bump to force a rebuild when the chunking logic changes
+CHUNKER_VERSION = "2"         # bump to force a rebuild when the chunking logic changes
 
 log = logging.getLogger("hr_search")
 
@@ -115,17 +115,56 @@ def parse_html(path):
     return title, sections
 
 
-def document_files():
-    return sorted(p for p in DOCS_DIR.rglob("*")
-                  if p.is_file() and p.suffix.lower() in (".html", ".htm"))
+def parse_text(path):
+    """Markdown or plain text: '#' heading lines start sections; blank lines separate paragraphs."""
+    lines = path.read_text(encoding="utf-8-sig", errors="replace").splitlines()
+    title = None
+    sections = [[None, []]]
+    heading_path = {}
+    para = []
+
+    def end_paragraph():
+        if para:
+            sections[-1][1].append(clean(" ".join(para)))
+            para.clear()
+
+    for line in lines:
+        m = re.match(r"^(#{1,6})\s+(.*?)\s*#*\s*$", line)
+        if m:
+            end_paragraph()
+            level, text = len(m.group(1)), clean(m.group(2))
+            if level == 1 and title is None:
+                title = text
+                continue
+            heading_path = {k: v for k, v in heading_path.items() if k < level}
+            heading_path[level] = text
+            sections.append([" > ".join(heading_path[k] for k in sorted(heading_path)), []])
+        elif not line.strip():
+            end_paragraph()
+        elif re.match(r"^\s*([-*+]|\d+[.)])\s+", line):  # list item: its own paragraph
+            end_paragraph()
+            para.append("- " + re.sub(r"^\s*([-*+]|\d+[.)])\s+", "", line))
+        else:
+            para.append(line.strip())
+    end_paragraph()
+    return title or path.stem, sections
 
 
-def chunk_all():
+def document_files(docs_dir):
+    files = sorted(p for p in docs_dir.rglob("*") if p.is_file())
+    for p in files:
+        if p.suffix.lower() not in DOC_SUFFIXES:
+            log.warning("skipping %s (not HTML, Markdown or text)", p.relative_to(docs_dir).as_posix())
+    return [p for p in files if p.suffix.lower() in DOC_SUFFIXES]
+
+
+def chunk_all(docs_dir):
     chunks = []
-    for path in document_files():
-        source = path.relative_to(DOCS_DIR).as_posix()
+    for path in document_files(docs_dir):
+        source = path.relative_to(docs_dir).as_posix()
+        parse = parse_html if path.suffix.lower() in (".html", ".htm") else parse_text
         try:
-            title, sections = parse_html(path)
+            title, sections = parse(path)
         except Exception as e:  # a bad file shouldn't stop the whole index
             log.warning("could not read %s: %s", source, e)
             continue
@@ -139,24 +178,25 @@ def chunk_all():
 # Chroma index (from week-03/ask.py)
 # ---------------------------------------------------------------------------
 
-def fingerprint():
+def fingerprint(docs_dir):
     """Changes whenever a document is added, removed, or edited."""
     h = hashlib.sha256(CHUNKER_VERSION.encode())
-    for p in document_files():
+    for p in document_files(docs_dir):
         st = p.stat()
-        h.update(f"{p.relative_to(DOCS_DIR).as_posix()}|{st.st_size}|{st.st_mtime_ns}".encode())
+        h.update(f"{p.relative_to(docs_dir).as_posix()}|{st.st_size}|{st.st_mtime_ns}".encode())
     return h.hexdigest()
 
 
-def _client():
+def _client(db_dir):
     import chromadb
     from chromadb.config import Settings
 
-    return chromadb.PersistentClient(path=str(DB_DIR), settings=Settings(anonymized_telemetry=False))
+    db_dir.mkdir(parents=True, exist_ok=True)
+    return chromadb.PersistentClient(path=str(db_dir), settings=Settings(anonymized_telemetry=False))
 
 
-def _build(client):
-    log.info("Indexing HR documents in %s ...", DOCS_DIR)
+def _build(client, docs_dir, db_dir):
+    log.info("Indexing HR documents in %s/%s ...", docs_dir.parent.name, docs_dir.name)
     try:
         client.delete_collection(COLLECTION)
     except Exception:
@@ -164,33 +204,33 @@ def _build(client):
     collection = client.create_collection(
         COLLECTION,
         configuration={"hnsw": {"space": "cosine"}},  # so similarity = 1 - distance
-        metadata={"fingerprint": fingerprint()},
+        metadata={"fingerprint": fingerprint(docs_dir)},
     )
-    chunks = chunk_all()
+    chunks = chunk_all(docs_dir)
     if chunks:
         collection.add(
             ids=[f"{c['source']}#{i}" for i, c in enumerate(chunks)],
             documents=[c["text"] for c in chunks],
             metadatas=[{k: v for k, v in c.items() if k != "text"} for c in chunks],
         )
-    log.info("Stored %d chunks in %s", len(chunks), DB_DIR)
+    log.info("Stored %d chunks in chroma_db/%s", len(chunks), db_dir.name)
     return collection
 
 
-def get_collection(rebuild=False):
-    """Open the index, rebuilding it if asked or if the documents have changed."""
+def get_collection(docs_dir, db_dir, rebuild=False):
+    """Open the index in db_dir, rebuilding it if asked or if the documents have changed."""
     # Keep any library output off stdout, which belongs to the MCP protocol.
     with contextlib.redirect_stdout(sys.stderr):
-        client = _client()
+        client = _client(db_dir)
         if not rebuild:
             try:
                 collection = client.get_collection(COLLECTION)
-                if (collection.metadata or {}).get("fingerprint") == fingerprint():
+                if (collection.metadata or {}).get("fingerprint") == fingerprint(docs_dir):
                     return collection
                 log.info("HR documents have changed since the last index.")
             except Exception:
                 log.info("No index found.")
-        return _build(client)
+        return _build(client, docs_dir, db_dir)
 
 
 def search(collection, query, top_k=TOP_K):
