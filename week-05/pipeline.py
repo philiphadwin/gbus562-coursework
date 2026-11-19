@@ -19,7 +19,9 @@ import sys
 from pathlib import Path
 
 import specialists as sp
+import agents
 from agents import ClaudeRefused, Tee, banner
+from orgdata import OrgDataError
 
 
 def print_summary(brief, results):
@@ -53,7 +55,9 @@ def print_summary(brief, results):
 async def run(email_path):
     email = sp.load_email(email_path)
     tag = Path(email_path).stem
-    banner(f"Pipeline for {Path(email_path).name}  (model {sp.MODEL})")
+    banner(f"Pipeline for {Path(email_path).name}, company {agents.ORG_DIR.name}  "
+           f"(model {sp.MODEL})")
+    print(sp.data().org.describe_columns())
 
     banner("Step 1: supply analyst")
     brief = await sp.run_analyst(email)
@@ -79,14 +83,21 @@ async def run(email_path):
 
 
 def cli(run_fn, description):
-    """--email and --save, shared with orchestrator.py. run_fn(email_path) is async."""
+    """--email, --org and --save, shared with orchestrator.py. run_fn(email_path) is async."""
     p = argparse.ArgumentParser(description=description)
     p.add_argument("--email", required=True, help="path of one supplier email (.eml)")
+    p.add_argument("--org", help="company folder: a path, or a folder name under week-05 "
+                                 "(default: brookfield-bikes)")
     p.add_argument("--save", metavar="FILE", help="also write everything printed to this file")
     args = p.parse_args()
 
     if not Path(args.email).is_file():
         sys.exit(f"No such email file: {args.email}")
+    try:
+        sp.use_org(args.org)
+        sp.data()  # read the CSV files now, so a bad folder fails before any Claude call
+    except OrgDataError as e:
+        sys.exit(f"Can't use that company folder: {e}")
     for stream in (sys.stdout, sys.stderr):
         try:
             stream.reconfigure(encoding="utf-8")
@@ -113,7 +124,7 @@ def cli(run_fn, description):
 
 
 def main():
-    cli(run, "Run Brookfield's specialists on one supplier email, in a fixed order.")
+    cli(run, "Run the specialists on one supplier email, in a fixed order.")
 
 
 if __name__ == "__main__":

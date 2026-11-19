@@ -1,37 +1,37 @@
-"""MCP server with Brookfield Bicycle Company's supply data (read-only).
+"""MCP server with one company's supply data (read-only).
 
-Reads the CSV files in week-05/brookfield-bikes and offers three tools:
+Reads the CSV files in a company folder (week-05/brookfield-bikes unless --org names
+another; see orgdata.py for how files and columns are recognised) and offers three tools:
 
   get_part(part_id)
-      Stock on hand, scheduled shipments, and the bike models that use the part.
+      Stock on hand, scheduled shipments, and the products that use the part.
   get_orders_for_part(part_id)
-      Open orders that need the part: units needed (bikes x parts per bike), ship day, late penalty.
+      Open orders that need the part: units needed (quantity x parts per unit), ship day,
+      late penalty.
   check_coverage(part_id, arrivals)
       `arrivals` (quantity and day) replaces the part's scheduled shipments. Orders are filled
       complete, in ship-day order, so a short order holds up the ones after it. Each order comes
       back covered, or with units short and the first day it can ship.
 
 Days are counted from today (day 0). Stock on hand is available on day 0; an arrival can be used
-from the day it arrives. Each part is checked on its own (a Cargo E needs both MC-500 and BP-48,
-but check_coverage("MC-500", ...) only looks at MC-500).
+from the day it arrives. Each part is checked on its own.
 
 Run it from the top of the repository with the course virtual environment:
-    .venv\\Scripts\\python.exe week-05\\supply_mcp_server.py
+    .venv\\Scripts\\python.exe week-05\\supply_mcp_server.py [--org copperline-coffee]
 It speaks MCP over stdio, so on its own it just waits for a client. Logs go to stderr.
 """
 
 import argparse
-import csv
 import logging
 import sys
-from pathlib import Path
 
 from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 from mcp_types import ToolAnnotations
 from pydantic import BaseModel, Field
 
-DATA_DIR = Path(__file__).resolve().parent / "brookfield-bikes"
+from orgdata import OrgDataError, load_org
+
 READ_ONLY = ToolAnnotations(read_only_hint=True, open_world_hint=False)
 log = logging.getLogger("supply-mcp")
 
@@ -40,34 +40,14 @@ class DataError(ValueError):
     """Bad input (unknown part, bad arrival); the server reports it as a tool error."""
 
 
-def _read(path):
-    with open(path, newline="", encoding="utf-8-sig") as f:
-        return [{k.strip(): (v or "").strip() for k, v in row.items()} for row in csv.DictReader(f)]
-
-
 class SupplyData:
-    """The five CSV files, and the three questions the tools answer. No AI here."""
+    """One company's five CSV files, and the three questions the tools answer. No AI here."""
 
-    def __init__(self, data_dir=DATA_DIR):
-        d = Path(data_dir)
-        self.parts = {r["part_id"]: {"part_id": r["part_id"], "description": r["description"],
-                                     "on_hand": int(r["on_hand"]), "supplier": r["supplier"]}
-                      for r in _read(d / "parts.csv")}
-        self.bom = [{"model": r["model"], "part_id": r["part_id"],
-                     "qty_per_bike": int(r["qty_per_bike"])}
-                    for r in _read(d / "bill-of-materials.csv")]
-        self.inbound = [{"po_number": r["po_number"], "part_id": r["part_id"],
-                         "supplier": r["supplier"], "qty": int(r["qty"]),
-                         "arrives_in_days": int(r["arrives_in_days"])}
-                        for r in _read(d / "inbound.csv")]
-        self.orders = [{"order_id": r["order_id"], "customer": r["customer"],
-                        "contact_email": r["contact_email"], "model": r["model"],
-                        "qty": int(r["qty"]), "ship_in_days": int(r["ship_in_days"]),
-                        "late_penalty": r["late_penalty"].lower() == "yes"}
-                       for r in _read(d / "orders.csv")]
-        self.suppliers = [{"supplier": r["supplier"], "contact_name": r["contact_name"],
-                           "contact_email": r["contact_email"], "part_id": r["part_id"]}
-                          for r in _read(d / "suppliers.csv")]
+    def __init__(self, org=None):
+        o = load_org(org)
+        self.org = o
+        self.parts, self.bom, self.inbound = o.parts, o.bom, o.inbound
+        self.orders, self.suppliers = o.orders, o.suppliers
 
     def _part_id(self, part_id):
         part_id = (part_id or "").strip().upper()
@@ -81,17 +61,18 @@ class SupplyData:
             ({"po_number": s["po_number"], "qty": s["qty"], "arrives_in_days": s["arrives_in_days"]}
              for s in self.inbound if s["part_id"] == part_id),
             key=lambda s: s["arrives_in_days"])
-        models = [{"model": b["model"], "qty_per_bike": b["qty_per_bike"]}
-                  for b in self.bom if b["part_id"] == part_id]
-        return {**self.parts[part_id], "scheduled_shipments": shipments, "used_in_models": models}
+        products = [{"product": b["product"], "qty_per_unit": b["qty_per_unit"]}
+                    for b in self.bom if b["part_id"] == part_id]
+        return {**self.parts[part_id], "scheduled_shipments": shipments,
+                "used_in_products": products}
 
     def get_orders_for_part(self, part_id):
         part_id = self._part_id(part_id)
-        per_bike = {b["model"]: b["qty_per_bike"] for b in self.bom if b["part_id"] == part_id}
-        orders = [{"order_id": o["order_id"], "customer": o["customer"], "model": o["model"],
-                   "bikes": o["qty"], "units_needed": o["qty"] * per_bike[o["model"]],
+        per_unit = {b["product"]: b["qty_per_unit"] for b in self.bom if b["part_id"] == part_id}
+        orders = [{"order_id": o["order_id"], "customer": o["customer"], "product": o["product"],
+                   "qty": o["qty"], "units_needed": o["qty"] * per_unit[o["product"]],
                    "ship_day": o["ship_in_days"], "late_penalty": o["late_penalty"]}
-                  for o in self.orders if o["model"] in per_bike]
+                  for o in self.orders if o["product"] in per_unit]
         orders.sort(key=lambda o: (o["ship_day"], o["order_id"]))
         return {"part_id": part_id, "orders": orders}
 
@@ -123,7 +104,7 @@ class SupplyData:
             taken_before = needed_so_far
             needed_so_far += o["units_needed"]
             ready = next((d for d in steps if supply_by(d) >= needed_so_far), None)
-            row = {k: o[k] for k in ("order_id", "customer", "model", "units_needed",
+            row = {k: o[k] for k in ("order_id", "customer", "product", "units_needed",
                                      "ship_day", "late_penalty")}
             if ready is not None and ready <= o["ship_day"]:
                 row["covered"] = True
@@ -156,9 +137,9 @@ class Arrival(BaseModel):
 
 def build_server(data):
     mcp = MCPServer(
-        "brookfield-supply",
+        "supply",
         instructions=(
-            "Brookfield Bicycle Company's parts, scheduled shipments and customer orders. Days are "
+            f"{data.org.name}'s parts, scheduled shipments and customer orders. Days are "
             "counted from today (day 0). Use check_coverage for every coverage question rather "
             "than working shortages out yourself."
         ),
@@ -173,8 +154,8 @@ def build_server(data):
     @mcp.tool(annotations=READ_ONLY)
     def get_part(part_id: str) -> dict:
         """Get one part: description, stock on hand (available today), supplier, scheduled
-        shipments (purchase order, quantity, arrival in days from today), and the bike models
-        that use it with how many each bike needs.
+        shipments (purchase order, quantity, arrival in days from today), and the products
+        that use it with how many each unit needs.
 
         Args:
             part_id: The part number, e.g. "MC-500".
@@ -184,11 +165,11 @@ def build_server(data):
     @mcp.tool(annotations=READ_ONLY)
     def get_orders_for_part(part_id: str) -> dict:
         """List the open customer orders that need a part, in ship-day order: order id,
-        customer, model, bikes, units_needed (bikes x parts per bike), ship_day (days from
+        customer, product, qty, units_needed (qty x parts per unit), ship_day (days from
         today), and late_penalty (true if the order carries a penalty for shipping late).
 
         Args:
-            part_id: The part number, e.g. "TR-29".
+            part_id: The part number, e.g. "MC-500".
         """
         return run(data.get_orders_for_part, part_id)
 
@@ -216,9 +197,10 @@ def build_server(data):
 
 
 def main():
-    parser = argparse.ArgumentParser(description="MCP server for Brookfield's supply data (stdio).")
-    parser.add_argument("--data", default=str(DATA_DIR),
-                        help="folder holding the CSV files (default: week-05/brookfield-bikes)")
+    parser = argparse.ArgumentParser(description="MCP server for one company's supply data (stdio).")
+    parser.add_argument("--org", default=None,
+                        help="company folder: a path, or a folder name under week-05 "
+                             "(default: brookfield-bikes)")
     args = parser.parse_args()
     # stdout carries the MCP protocol, so all logging goes to stderr.
     try:
@@ -226,9 +208,14 @@ def main():
     except Exception:
         pass
     logging.basicConfig(stream=sys.stderr, level=logging.INFO, format="%(name)s: %(message)s")
-    data = SupplyData(args.data)
-    log.info("Loaded %d parts, %d orders, %d scheduled shipments from %s",
-             len(data.parts), len(data.orders), len(data.inbound), args.data)
+    try:
+        data = SupplyData(args.org)
+    except OrgDataError as e:
+        log.error("Can't load the company data: %s", e)
+        sys.exit(1)
+    log.info("Loaded %s: %d parts, %d orders, %d scheduled shipments from %s",
+             data.org.name, len(data.parts), len(data.orders), len(data.inbound), data.org.folder)
+    log.info("Columns used:\n%s", data.org.describe_columns())
     build_server(data).run("stdio")
 
 

@@ -1,0 +1,188 @@
+
+======================================================================
+Pipeline for 03-ashgrove-burr-delay.eml, company copperline-coffee  (model claude-sonnet-5)
+======================================================================
+bill-of-materials.csv (bom): product='product', part_id='part_id', per_unit='per_unit'
+orders.csv (orders): order_id='order_id', customer='customer', product='product', qty='units', ship_day='ship_by_day', penalty='late_penalty', contact_email='contact_email'
+parts.csv (parts): part_id='part_id', on_hand='on_hand', supplier='supplier', description='description'
+inbound.csv (inbound): part_id='part_id', qty='qty', arrival_day='arrives_in_days', po_number='po_number', supplier='supplier'
+suppliers.csv (suppliers): supplier='supplier', contact_name='contact_name', contact_email='contact_email', part_id='part_id'
+
+======================================================================
+Step 1: supply analyst
+======================================================================
+supply-mcp: Loaded Copperline Coffee: 4 parts, 10 orders, 4 scheduled shipments from C:\Users\Administrator\OneDrive\Documents\GBUS562\gbus562-coursework\week-05\copperline-coffee
+supply-mcp: Columns used:
+bill-of-materials.csv (bom): product='product', part_id='part_id', per_unit='per_unit'
+orders.csv (orders): order_id='order_id', customer='customer', product='product', qty='units', ship_day='ship_by_day', penalty='late_penalty', contact_email='contact_email'
+parts.csv (parts): part_id='part_id', on_hand='on_hand', supplier='supplier', description='description'
+inbound.csv (inbound): part_id='part_id', qty='qty', arrival_day='arrives_in_days', po_number='po_number', supplier='supplier'
+suppliers.csv (suppliers): supplier='supplier', contact_name='contact_name', contact_email='contact_email', part_id='part_id'
+
+>>> HANDOFF  coordinator -> analyst: supplier email
+    From: Priya Raman <p.raman@ashgroveprecision.example>
+    Subject: PO-5531 - BR-64 burr sets - arriving 3 days late
+    
+    Hello,
+    
+    A heat-treatment furnace at our plant needed an unplanned repair, so PO-5531
+    for 120 BR-64 burr sets will arrive 3 days after the scheduled date. The full
+    quantity will ship together.
+    
+    Please let me know if this causes any problems on your side.
+    
+    Best,
+    Priya Raman
+    Order Management, Ashgrove Precision
+    [analyst] tokens this call: 2,647 in / 126 out  (running total: 2,647 in / 126 out)
+
+--- [analyst] step 1: get_part
+Inputs: {"part_id": "BR-64"}
+Result: {
+  "part_id": "BR-64",
+  "description": "64 mm burr set",
+  "on_hand": 70,
+  "supplier": "Ashgrove Precision",
+  "scheduled_shipments": [
+    {
+      "po_number": "PO-5531",
+      "qty": 120,
+      "arrives_in_days": 10
+    }
+  ],
+  "used_in_products": [
+    {
+      "product": "Grinder 64",
+      "...
+
+--- [analyst] step 2: get_orders_for_part
+Inputs: {"part_id": "BR-64"}
+Result: {
+  "part_id": "BR-64",
+  "orders": [
+    {
+      "order_id": "O-2206",
+      "customer": "Grindstone Coffee Bar",
+      "product": "Grinder 64",
+      "qty": 30,
+      "units_needed": 30,
+      "ship_day": 8,
+      "late_penalty": false
+    },
+    {
+      "order_id": "O-2207",
+      "customer": "Un...
+    [analyst] tokens this call: 3,297 in / 147 out  (running total: 5,944 in / 273 out)
+
+--- [analyst] step 3: check_coverage
+Inputs: {"part_id": "BR-64", "arrivals": [{"qty": 120, "arrives_in_days": 13}]}
+Result: {
+  "part_id": "BR-64",
+  "on_hand": 70,
+  "arrivals": [
+    {
+      "qty": 120,
+      "arrives_in_days": 13
+    }
+  ],
+  "orders": [
+    {
+      "order_id": "O-2206",
+      "customer": "Grindstone Coffee Bar",
+      "product": "Grinder 64",
+      "units_needed": 30,
+      "ship_day": 8,
+      "late...
+    [analyst] tokens this call: 3,807 in / 133 out  (running total: 9,751 in / 406 out)
+
+>>> HANDOFF  analyst -> coordinator: brief (3 tool calls)
+
+======================================================================
+ANALYST'S BRIEF
+======================================================================
+{
+  "part_id": "BR-64",
+  "what_changed": "PO-5531's 120 units of BR-64 will now arrive on day 13 instead of day 10 (a 3-day delay), shipping as a single full-quantity shipment.",
+  "orders_at_risk": [],
+  "options": [],
+  "decisions_for_a_person": [],
+  "supplier_questions": [
+    "Please let us know if this causes any problems on your side."
+  ]
+}
+
+======================================================================
+Step 2: customer notices - skipped, no orders at risk
+======================================================================
+
+======================================================================
+Step 3: reply to the supplier
+======================================================================
+
+>>> HANDOFF  coordinator -> supplier-writer: supplier email + brief, customer names removed
+    {
+      "part_id": "BR-64",
+      "what_changed": "PO-5531's 120 units of BR-64 will now arrive on day 13 instead of day 10 (a 3-day delay), shipping as a single full-quantity shipment.",
+      "orders_at_risk": [],
+      "options": [],
+      "supplier_questions": [
+        "Please let us know if this causes any problems on your side."
+      ]
+    }
+    [supplier-writer] tokens this call: 616 in / 198 out  (running total: 616 in / 198 out)
+
+>>> HANDOFF  supplier-writer -> coordinator: draft supplier reply
+    Subject: RE: PO-5531 - BR-64 burr sets - arriving 3 days late
+    
+    Hello Priya,
+    
+    Thank you for the update. We understand PO-5531's 120 units of BR-64 will now arrive on day 13 instead of day 10, a 3-day delay, shipping as a single full-quantity shipment.
+    
+    Based on our current planning, this does not put any orders at risk on our end.
+    
+    If there's any way to ship even a partial quantity sooner, that would help us build in some buffer — please let us know if that's possible.
+    
+    Best regards,
+    Purchasing, Copperline Coffee Machines
+
+>>> HANDOFF  coordinator -> reviewer: draft to a supplier
+    [reviewer] tokens this call: 670 in / 7 out  (running total: 670 in / 7 out)
+
+>>> HANDOFF  reviewer -> coordinator: APPROVE
+
+    Saved week-05\drafts\copperline-coffee\03-ashgrove-burr-delay-supplier-reply.md  [READY FOR A FINAL CHECK]
+
+FINAL DRAFT TO SUPPLIER
+Subject: RE: PO-5531 - BR-64 burr sets - arriving 3 days late
+
+Hello Priya,
+
+Thank you for the update. We understand PO-5531's 120 units of BR-64 will now arrive on day 13 instead of day 10, a 3-day delay, shipping as a single full-quantity shipment.
+
+Based on our current planning, this does not put any orders at risk on our end.
+
+If there's any way to ship even a partial quantity sooner, that would help us build in some buffer — please let us know if that's possible.
+
+Best regards,
+Purchasing, Copperline Coffee Machines
+Marked for a person: no
+
+======================================================================
+Summary
+======================================================================
+
+Drafts saved: 1
+  - Supplier reply: C:\Users\Administrator\OneDrive\Documents\GBUS562\gbus562-coursework\week-05\drafts\copperline-coffee\03-ashgrove-burr-delay-supplier-reply.md
+
+Drafts marked for a person: 0
+
+Decisions for a person: 0
+
+Total tokens: 11,648 (11,037 input, 611 output)
+
+| Agent | Claude calls | Input tokens | Output tokens |
+|---|---:|---:|---:|
+| analyst | 3 | 9,751 | 406 |
+| supplier-writer | 1 | 616 | 198 |
+| reviewer | 1 | 670 | 7 |
+| **Total** | 5 | **11,037** | **611** |

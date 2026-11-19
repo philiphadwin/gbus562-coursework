@@ -19,6 +19,7 @@ import json
 from contextlib import AsyncExitStack
 from pathlib import Path
 
+import agents
 import specialists as sp
 from agents import ServerLog, banner, open_mcp, read_prompt, response_text
 from pipeline import cli, print_summary
@@ -54,7 +55,7 @@ TOOLS = [
           {"order_id": {"type": "string", "description": "An order_id from orders_at_risk."}},
           ["order_id"]),
     _tool("finish",
-          "End the job with a short summary for Brookfield's purchasing manager.",
+          "End the job with a short summary for the company's purchasing manager.",
           {"summary": {"type": "string", "description": "What was done and what to look at."},
            "decision_needed": {"type": "boolean",
                                "description": "True if a person must make a decision."}},
@@ -123,7 +124,9 @@ def _short(r):
 async def run(email_path):
     email = sp.load_email(email_path)
     tag = Path(email_path).stem
-    banner(f"Orchestrator for {Path(email_path).name}  (model {sp.MODEL})")
+    banner(f"Orchestrator for {Path(email_path).name}, company {agents.ORG_DIR.name}  "
+           f"(model {sp.MODEL})")
+    print(sp.data().org.describe_columns())
 
     async with AsyncExitStack() as stack:
         log = stack.enter_context(ServerLog())
@@ -180,7 +183,7 @@ async def run(email_path):
 
 
 def main():
-    cli(run, "Let Claude choose Brookfield's specialists for one supplier email.")
+    cli(run, "Let Claude choose the specialists for one supplier email.")
 
 
 if __name__ == "__main__":

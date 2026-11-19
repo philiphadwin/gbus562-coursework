@@ -1,4 +1,6 @@
-"""Four specialists that Brookfield's coordinators share, plus the review step.
+"""Four specialists that the coordinators share, plus the review step. They work for any
+company folder laid out like week-05/brookfield-bikes (see orgdata.py); call use_org() first,
+or pass --org, to pick one. Brookfield is the default.
 
   run_analyst(email)                  agent with the supply MCP tools; returns its brief (a dict)
   write_supplier_reply(email, brief)  one Claude call; customer names are removed first
@@ -8,15 +10,17 @@
   reviewed_supplier_reply(...) / reviewed_customer_notice(...)
       Run a writer, then the reviewer, revising at most MAX_REVISIONS times. Then check in code
       that no customer name is in a supplier draft and no supplier name is in a customer draft.
-      The draft is saved in week-05/drafts and marked for a person if the reviewer never
-      approved it, it fails the name check, or its order has a late penalty.
+      The draft is saved in week-05/drafts/<company folder> and marked for a person if the
+      reviewer never approved it, it fails the name check, or its order has a late penalty.
+      The final draft is printed after each review step.
 
-Every specialist reads its system prompt from brookfield-bikes/prompts on each call, so a
+Every specialist reads its system prompt from <company folder>/prompts on each call, so a
 prompt edit takes effect on the next run. Every handoff is printed, with the tokens each
-specialist used.
+specialist used, and the analyst's brief is printed in full.
 
 Try it on one email (runs the analyst, the supplier reply and one notice per order at risk):
     .venv\\Scripts\\python.exe week-05\\specialists.py week-05\\brookfield-bikes\\supplier-emails\\01-northgate-controller-delay.eml
+    (add --org copperline-coffee for another company)
 """
 
 import argparse
@@ -29,7 +33,8 @@ from email import policy
 from email.parser import BytesParser
 from pathlib import Path
 
-from agents import (DRAFTS_DIR, Claude, ServerLog, banner, mcp_result_text, mcp_tool_to_claude,
+import agents
+from agents import (Claude, ServerLog, banner, mcp_result_text, mcp_tool_to_claude,
                     open_mcp, parse_email, read_prompt, response_text, show_step, unwrap_group)
 from supply_mcp_server import SupplyData
 
@@ -91,10 +96,19 @@ def claude():
     return _claude
 
 
+def use_org(org):
+    """Pick the company (a folder path, or a folder name under week-05; None = Brookfield).
+    Prompts, data, the MCP server and the drafts folder all follow it."""
+    global _data
+    folder = agents.set_org(org)
+    _data = None
+    return folder
+
+
 def data():
     global _data
     if _data is None:
-        _data = SupplyData()
+        _data = SupplyData(agents.ORG_DIR)
     return _data
 
 
@@ -216,7 +230,9 @@ async def run_analyst(email, session=None):
         messages.append({"role": "user", "content": results})
 
     brief = json.loads(response_text(r))
-    handoff(ANALYST, "coordinator", f"brief ({calls} tool calls)", brief)
+    handoff(ANALYST, "coordinator", f"brief ({calls} tool calls)")
+    banner("ANALYST'S BRIEF")
+    print(json.dumps(brief, indent=2, ensure_ascii=False))
     return brief
 
 
@@ -232,23 +248,44 @@ def _writer_call(agent, prompt_name, user_text, previous=None):
     return response_text(r)
 
 
+def impact_totals(brief):
+    """Totals over the orders at risk, worked out in code so the writer doesn't do arithmetic.
+    An order's delay is its ready day minus its ship day, not the shipment's delay."""
+    rows = brief.get("orders_at_risk", [])
+    late = [o["ready_day"] - o["ship_day"] for o in rows if o.get("ready_day") is not None]
+    return {
+        "orders_affected": len(rows),
+        "units_short_total": sum(o["units_short"] for o in rows),
+        "fewest_days_late": min(late) if late else None,
+        "most_days_late": max(late) if late else None,
+        "orders_with_no_ready_day": sum(1 for o in rows if o.get("ready_day") is None),
+    }
+
+
 def _supplier_input(email, brief):
     """The writer's input, with every customer name removed from both email and brief.
-    Late penalties and Brookfield's internal decisions are left out too: they are contract
+    Late penalties and the company's internal decisions are left out too: they are contract
     terms with customers, which a supplier must not see."""
     names = customer_names()
     clean_email, clean_brief = remove_names(email, names), remove_names(brief, names)
     clean_brief.pop("decisions_for_a_person", None)
     for o in clean_brief.get("orders_at_risk", []):
         o.pop("late_penalty", None)
+    if clean_brief.get("options"):
+        # No option is chosen, so there is no single schedule to total. Zero totals here
+        # would read as "no impact", so leave them out and point to the options instead.
+        clean_brief["impact_totals"] = ("Not given: the supplier offered options and none "
+                                        "has been chosen. Each option's impact is in its name.")
+    else:
+        clean_brief["impact_totals"] = impact_totals(brief)
     text = (f"Supplier email:\n{clean_email}\n\nAnalyst brief (customer names removed):\n"
             f"{json.dumps(clean_brief, indent=2)}")
-    return text, clean_brief
+    return text, clean_brief, clean_email
 
 
 def write_supplier_reply(email, brief, _previous=None):
     """One Claude call. Customer names are removed from the email and brief first."""
-    text, clean_brief = _supplier_input(email, brief)
+    text, clean_brief, _ = _supplier_input(email, brief)
     handoff("coordinator", SUPPLIER_WRITER, "supplier email + brief, customer names removed",
             clean_brief)
     draft = _writer_call(SUPPLIER_WRITER, "supplier-writer", text, _previous)
@@ -264,7 +301,7 @@ def order_facts(order_at_risk):
     return {
         "order_id": o["order_id"],
         "customer": o["customer"],
-        "model": o["model"],
+        "product": o["product"],
         "quantity": o["qty"],
         "planned_ship_day": o["ship_in_days"],
         "expected_ship_day": ready,
@@ -276,7 +313,7 @@ def order_facts(order_at_risk):
 def notice_facts(order):
     """What the customer writer and reviewer see. No penalty (the writer must never mention
     one) and no ship-day numbers, which mean nothing to a customer: only days late."""
-    keep = ("order_id", "customer", "model", "quantity", "days_late")
+    keep = ("order_id", "customer", "product", "quantity", "days_late")
     return {k: order[k] for k in keep}
 
 
@@ -290,6 +327,20 @@ def write_customer_notice(order, _previous=None):
     return draft
 
 
+def _verdict_line(line):
+    """'APPROVE' or 'REVISE' if the line is only that word (ignoring markdown), else None."""
+    word = line.strip().strip("*#_:. ").upper()
+    return word if word in ("APPROVE", "REVISE") else None
+
+
+def parse_verdict(text):
+    """The reviewer is asked to start with APPROVE or REVISE, but sometimes reasons first
+    and gives its verdict at the end. Use the last line that is only a verdict; with none,
+    count it as REVISE so a person or a revision catches it."""
+    verdicts = [v for v in map(_verdict_line, text.splitlines()) if v]
+    return verdicts[-1] if verdicts else "REVISE"
+
+
 def review(draft, facts, recipient):
     """One Claude call. Returns {"verdict": "APPROVE" | "REVISE", "reasons": str}."""
     handoff("coordinator", REVIEWER, f"draft to a {recipient}")
@@ -297,9 +348,10 @@ def review(draft, facts, recipient):
             f"Draft:\n{draft}")
     text = response_text(_call(REVIEWER, read_prompt("reviewer"),
                                [{"role": "user", "content": user}]))
-    first, _, rest = text.partition("\n")
-    verdict = "APPROVE" if first.strip().strip("*#: ").upper().startswith("APPROVE") else "REVISE"
-    result = {"verdict": verdict, "reasons": rest.strip() or first.strip()}
+    verdict = parse_verdict(text)
+    reasons = "\n".join(l for l in text.splitlines()
+                        if _verdict_line(l) is None).strip() or text.strip()
+    result = {"verdict": verdict, "reasons": reasons}
     handoff(REVIEWER, "coordinator", verdict, result["reasons"] if verdict == "REVISE" else None)
     return result
 
@@ -321,8 +373,14 @@ def _review_loop(write, facts, recipient):
     return draft, reviews, False
 
 
+def print_final(heading, draft, needs_person):
+    """After each review step: the heading line, the draft, and whether a person must check it."""
+    print(f"\n{heading}\n{draft}\nMarked for a person: {'yes' if needs_person else 'no'}")
+
+
 def _save(filename, recipient, draft, reviews, approved, flags):
-    DRAFTS_DIR.mkdir(exist_ok=True)
+    folder = agents.drafts_dir()
+    folder.mkdir(parents=True, exist_ok=True)
     status = "NEEDS A PERSON" if flags else "READY FOR A FINAL CHECK"
     lines = [f"# Draft to {recipient}", "", f"**Status:** {status}", ""]
     if flags:
@@ -332,9 +390,9 @@ def _save(filename, recipient, draft, reviews, approved, flags):
               "## Review history", ""]
     for i, rv in enumerate(reviews, 1):
         lines += [f"### Review {i}: {rv['verdict']}", "", rv["reasons"], ""]
-    path = DRAFTS_DIR / filename
+    path = folder / filename
     path.write_text("\n".join(lines), encoding="utf-8")
-    print(f"\n    Saved {path.relative_to(DRAFTS_DIR.parent.parent)}  [{status}]")
+    print(f"\n    Saved {path.relative_to(agents.HERE.parent)}  [{status}]")
     return path
 
 
@@ -344,7 +402,9 @@ def reviewed_supplier_reply(email, brief, tag="email"):
     if draft.strip().upper() == "NO REPLY NEEDED":
         print("\n    The supplier writer says no reply is needed; nothing saved.")
         return None
-    _, facts = _supplier_input(email, brief)
+    # The reviewer sees the supplier's email too, so it can check deadlines and questions.
+    _, clean_brief, clean_email = _supplier_input(email, brief)
+    facts = {"supplier_email": clean_email, "analyst_brief": clean_brief}
     draft, reviews, approved = _review_loop(
         lambda prev: draft if prev is None else write_supplier_reply(email, brief, prev),
         facts, "supplier")
@@ -359,7 +419,13 @@ def reviewed_supplier_reply(email, brief, tag="email"):
     penalties = [o["order_id"] for o in brief["orders_at_risk"] if o["late_penalty"]]
     if penalties:
         flags.append(f"It concerns orders with a late penalty: {', '.join(penalties)}.")
+    if brief.get("options"):
+        flags.append("The supplier offered options; a person must choose one before it is sent.")
+    if brief.get("decisions_for_a_person"):
+        flags.append("The analyst listed decisions for a person "
+                     f"({len(brief['decisions_for_a_person'])}).")
     path = _save(f"{tag}-supplier-reply.md", "supplier", draft, reviews, approved, flags)
+    print_final("FINAL DRAFT TO SUPPLIER", draft, bool(flags))
     return {"draft": draft, "path": str(path), "approved": approved, "needs_person": bool(flags),
             "flags": flags}
 
@@ -383,6 +449,7 @@ def reviewed_customer_notice(order, tag="email"):
         flags.append(f"Order {order['order_id']} carries a late penalty.")
     path = _save(f"{tag}-customer-{order['order_id']}.md", "customer", draft, reviews,
                  approved, flags)
+    print_final(f"FINAL DRAFT TO CUSTOMER {order['order_id']}", draft, bool(flags))
     return {"draft": draft, "path": str(path), "approved": approved, "needs_person": bool(flags),
             "flags": flags}
 
@@ -398,7 +465,7 @@ def load_email(path):
 async def demo(path):
     email = load_email(path)
     tag = Path(path).stem
-    banner(f"Specialists on {Path(path).name}  (model {MODEL})")
+    banner(f"Specialists on {Path(path).name} for {agents.ORG_DIR.name}  (model {MODEL})")
     brief = await run_analyst(email)
     reviewed_supplier_reply(email, brief, tag)
     for o in brief["orders_at_risk"]:
@@ -411,9 +478,13 @@ def main():
         sys.stdout.reconfigure(encoding="utf-8")
     except Exception:
         pass
-    p = argparse.ArgumentParser(description="Run Brookfield's specialists on one supplier email.")
+    p = argparse.ArgumentParser(description="Run the specialists on one supplier email.")
     p.add_argument("email", help="path to a .eml file")
-    asyncio.run(demo(p.parse_args().email))
+    p.add_argument("--org", help="company folder: a path, or a folder name under week-05 "
+                                 "(default: brookfield-bikes)")
+    args = p.parse_args()
+    use_org(args.org)
+    asyncio.run(demo(args.email))
 
 
 if __name__ == "__main__":

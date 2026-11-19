@@ -29,7 +29,7 @@ def test_get_part_and_orders():
     p = data.get_part("mc-500")
     assert p["on_hand"] == 40
     assert p["scheduled_shipments"] == [{"po_number": "PO-7781", "qty": 400, "arrives_in_days": 5}]
-    assert [m["model"] for m in p["used_in_models"]] == ["Commuter E", "Cargo E"]
+    assert [m["product"] for m in p["used_in_products"]] == ["Commuter E", "Cargo E"]
     orders = data.get_orders_for_part("TR-29")["orders"]
     # Trail 29 takes two tires per bike; ship-day order
     assert [(o["order_id"], o["units_needed"]) for o in orders] == [

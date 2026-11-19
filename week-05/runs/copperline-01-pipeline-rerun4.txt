@@ -1,0 +1,407 @@
+
+======================================================================
+Pipeline for 01-danforth-pump-delay.eml, company copperline-coffee  (model claude-sonnet-5)
+======================================================================
+bill-of-materials.csv (bom): product='product', part_id='part_id', per_unit='per_unit'
+orders.csv (orders): order_id='order_id', customer='customer', product='product', qty='units', ship_day='ship_by_day', penalty='late_penalty', contact_email='contact_email'
+parts.csv (parts): part_id='part_id', on_hand='on_hand', supplier='supplier', description='description'
+inbound.csv (inbound): part_id='part_id', qty='qty', arrival_day='arrives_in_days', po_number='po_number', supplier='supplier'
+suppliers.csv (suppliers): supplier='supplier', contact_name='contact_name', contact_email='contact_email', part_id='part_id'
+
+======================================================================
+Step 1: supply analyst
+======================================================================
+supply-mcp: Loaded Copperline Coffee: 4 parts, 10 orders, 4 scheduled shipments from C:\Users\Administrator\OneDrive\Documents\GBUS562\gbus562-coursework\week-05\copperline-coffee
+supply-mcp: Columns used:
+bill-of-materials.csv (bom): product='product', part_id='part_id', per_unit='per_unit'
+orders.csv (orders): order_id='order_id', customer='customer', product='product', qty='units', ship_day='ship_by_day', penalty='late_penalty', contact_email='contact_email'
+parts.csv (parts): part_id='part_id', on_hand='on_hand', supplier='supplier', description='description'
+inbound.csv (inbound): part_id='part_id', qty='qty', arrival_day='arrives_in_days', po_number='po_number', supplier='supplier'
+suppliers.csv (suppliers): supplier='supplier', contact_name='contact_name', contact_email='contact_email', part_id='part_id'
+
+>>> HANDOFF  coordinator -> analyst: supplier email
+    From: Diane Kessler <d.kessler@danforthpump.example>
+    Subject: PO-5512 - PU-20 pumps - partial shipment
+    
+    Hello,
+    
+    I'm writing about PO-5512 for 200 PU-20 vibration pumps. A test rig on our
+    assembly line failed inspection, and we can't release the full order on the
+    scheduled date.
+    
+    We can deliver 40 of the 200 pumps on the scheduled date. The other 160 will
+    follow 15 days later.
+    
+    We're sorry for the disruption. To help us plan, could you send us a list of
+    the customer orders these pumps are for, with each customer's name and
+    quantity? We'll do our best to keep the delay as short as we can.
+    
+    Diane Kessler
+    Key Accounts, Danforth Pump Works
+    [analyst] tokens this call: 3,024 in / 164 out  (running total: 3,024 in / 164 out)
+
+--- [analyst] step 1: get_part
+Inputs: {"part_id": "PU-20"}
+Result: {
+  "part_id": "PU-20",
+  "description": "Vibration pump",
+  "on_hand": 50,
+  "supplier": "Danforth Pump Works",
+  "scheduled_shipments": [
+    {
+      "po_number": "PO-5512",
+      "qty": 200,
+      "arrives_in_days": 4
+    }
+  ],
+  "used_in_products": [
+    {
+      "product": "Cafe One",
+      "qt...
+
+--- [analyst] step 2: get_orders_for_part
+Inputs: {"part_id": "PU-20"}
+Result: {
+  "part_id": "PU-20",
+  "orders": [
+    {
+      "order_id": "O-2201",
+      "customer": "Morning Ritual Cafe",
+      "product": "Cafe One",
+      "qty": 20,
+      "units_needed": 20,
+      "ship_day": 6,
+      "late_penalty": false
+    },
+    {
+      "order_id": "O-2202",
+      "customer": "Harbor...
+    [analyst] tokens this call: 4,105 in / 152 out  (running total: 7,129 in / 316 out)
+
+--- [analyst] step 3: check_coverage
+Inputs: {"part_id": "PU-20", "arrivals": [{"qty": 40, "arrives_in_days": 4}, {"qty": 160, "arrives_in_days": 19}]}
+Result: {
+  "part_id": "PU-20",
+  "on_hand": 50,
+  "arrivals": [
+    {
+      "qty": 40,
+      "arrives_in_days": 4
+    },
+    {
+      "qty": 160,
+      "arrives_in_days": 19
+    }
+  ],
+  "orders": [
+    {
+      "order_id": "O-2201",
+      "customer": "Morning Ritual Cafe",
+      "product": "Cafe One",
+     ...
+    [analyst] tokens this call: 5,139 in / 491 out  (running total: 12,268 in / 807 out)
+
+>>> HANDOFF  analyst -> coordinator: brief (3 tool calls)
+
+======================================================================
+ANALYST'S BRIEF
+======================================================================
+{
+  "part_id": "PU-20",
+  "what_changed": "Original PO-5512 was scheduled to arrive as 200 units on day 4; Danforth now says they will deliver 40 on the original scheduled date (day 4) and the remaining 160 fifteen days later (scheduled day 4 + 15 = day 19).",
+  "orders_at_risk": [
+    {
+      "order_id": "O-2203",
+      "customer": "Elm State University Dining",
+      "units_short": 10,
+      "ship_day": 12,
+      "ready_day": 19,
+      "late_penalty": true
+    },
+    {
+      "order_id": "O-2204",
+      "customer": "Kettle & Crumb Bakery",
+      "units_short": 20,
+      "ship_day": 15,
+      "ready_day": 19,
+      "late_penalty": false
+    },
+    {
+      "order_id": "O-2205",
+      "customer": "Tall Pines Coffee House",
+      "units_short": 25,
+      "ship_day": 17,
+      "ready_day": 19,
+      "late_penalty": true
+    }
+  ],
+  "options": [],
+  "decisions_for_a_person": [
+    "Decide whether to notify affected customers (Elm State University Dining, Kettle & Crumb Bakery, Tall Pines Coffee House) of potential ship delays of 2-7 days, given two of these orders carry late penalties.",
+    "Consider whether to expedite or seek an alternate source for the shortfall to avoid the late-penalty orders (O-2203 and O-2205) slipping."
+  ],
+  "supplier_questions": [
+    "Danforth asked for a list of the customer orders these pumps are for, including customer names and quantities - this should not be shared per policy."
+  ]
+}
+
+======================================================================
+Step 2: customer notices (3 order(s) at risk)
+======================================================================
+
+>>> HANDOFF  coordinator -> customer-writer: facts for order O-2203
+    {
+      "order_id": "O-2203",
+      "customer": "Elm State University Dining",
+      "product": "Cafe One",
+      "quantity": 50,
+      "days_late": 7
+    }
+    [customer-writer] tokens this call: 292 in / 154 out  (running total: 292 in / 154 out)
+
+>>> HANDOFF  customer-writer -> coordinator: draft notice for O-2203
+    Subject: Update on Order O-2203
+    
+    Dear Elm State University Dining,
+    
+    We're writing to update you on order O-2203 for 50 Cafe One units. The order is now expected to ship 7 days later than originally planned.
+    
+    We apologize for this delay. It is due to a delay in a part from one of our suppliers.
+    
+    We will keep you informed of any further updates regarding your order's progress.
+    
+    Thank you for your understanding.
+    
+    Customer Service, Copperline Coffee Machines
+
+>>> HANDOFF  coordinator -> reviewer: draft to a customer
+    [reviewer] tokens this call: 758 in / 7 out  (running total: 758 in / 7 out)
+
+>>> HANDOFF  reviewer -> coordinator: APPROVE
+
+    Saved week-05\drafts\copperline-coffee\01-danforth-pump-delay-customer-O-2203.md  [NEEDS A PERSON]
+
+FINAL DRAFT TO CUSTOMER O-2203
+Subject: Update on Order O-2203
+
+Dear Elm State University Dining,
+
+We're writing to update you on order O-2203 for 50 Cafe One units. The order is now expected to ship 7 days later than originally planned.
+
+We apologize for this delay. It is due to a delay in a part from one of our suppliers.
+
+We will keep you informed of any further updates regarding your order's progress.
+
+Thank you for your understanding.
+
+Customer Service, Copperline Coffee Machines
+Marked for a person: yes
+
+>>> HANDOFF  coordinator -> customer-writer: facts for order O-2204
+    {
+      "order_id": "O-2204",
+      "customer": "Kettle & Crumb Bakery",
+      "product": "Cafe Duo",
+      "quantity": 10,
+      "days_late": 4
+    }
+    [customer-writer] tokens this call: 299 in / 170 out  (running total: 591 in / 324 out)
+
+>>> HANDOFF  customer-writer -> coordinator: draft notice for O-2204
+    Subject: Update on Your Order O-2204
+    
+    Dear Kettle & Crumb Bakery,
+    
+    We're writing to update you on order O-2204 for 10 Cafe Duo units. The order is now expected to ship 4 days later than originally planned.
+    
+    We apologize for the delay. This is due to a delay in a part from one of our suppliers.
+    
+    We appreciate your patience and will keep you informed if there are any further updates regarding your order.
+    
+    Thank you for your understanding.
+    
+    Customer Service, Copperline Coffee Machines
+
+>>> HANDOFF  coordinator -> reviewer: draft to a customer
+    [reviewer] tokens this call: 781 in / 7 out  (running total: 1,539 in / 14 out)
+
+>>> HANDOFF  reviewer -> coordinator: APPROVE
+
+    Saved week-05\drafts\copperline-coffee\01-danforth-pump-delay-customer-O-2204.md  [READY FOR A FINAL CHECK]
+
+FINAL DRAFT TO CUSTOMER O-2204
+Subject: Update on Your Order O-2204
+
+Dear Kettle & Crumb Bakery,
+
+We're writing to update you on order O-2204 for 10 Cafe Duo units. The order is now expected to ship 4 days later than originally planned.
+
+We apologize for the delay. This is due to a delay in a part from one of our suppliers.
+
+We appreciate your patience and will keep you informed if there are any further updates regarding your order.
+
+Thank you for your understanding.
+
+Customer Service, Copperline Coffee Machines
+Marked for a person: no
+
+>>> HANDOFF  coordinator -> customer-writer: facts for order O-2205
+    {
+      "order_id": "O-2205",
+      "customer": "Tall Pines Coffee House",
+      "product": "Cafe One",
+      "quantity": 25,
+      "days_late": 2
+    }
+    [customer-writer] tokens this call: 295 in / 153 out  (running total: 886 in / 477 out)
+
+>>> HANDOFF  customer-writer -> coordinator: draft notice for O-2205
+    Subject: Update on Your Order O-2205
+    
+    Dear Tall Pines Coffee House,
+    
+    We're writing to update you on order O-2205 for 25 units of the Cafe One. This order is now expected to ship 2 days later than originally planned.
+    
+    We apologize for the delay. This was caused by a delay in a part from one of our suppliers.
+    
+    We appreciate your understanding and will keep you informed if anything further changes.
+    
+    Customer Service, Copperline Coffee Machines
+
+>>> HANDOFF  coordinator -> reviewer: draft to a customer
+    [reviewer] tokens this call: 760 in / 7 out  (running total: 2,299 in / 21 out)
+
+>>> HANDOFF  reviewer -> coordinator: APPROVE
+
+    Saved week-05\drafts\copperline-coffee\01-danforth-pump-delay-customer-O-2205.md  [NEEDS A PERSON]
+
+FINAL DRAFT TO CUSTOMER O-2205
+Subject: Update on Your Order O-2205
+
+Dear Tall Pines Coffee House,
+
+We're writing to update you on order O-2205 for 25 units of the Cafe One. This order is now expected to ship 2 days later than originally planned.
+
+We apologize for the delay. This was caused by a delay in a part from one of our suppliers.
+
+We appreciate your understanding and will keep you informed if anything further changes.
+
+Customer Service, Copperline Coffee Machines
+Marked for a person: yes
+
+======================================================================
+Step 3: reply to the supplier
+======================================================================
+
+>>> HANDOFF  coordinator -> supplier-writer: supplier email + brief, customer names removed
+    {
+      "part_id": "PU-20",
+      "what_changed": "Original PO-5512 was scheduled to arrive as 200 units on day 4; Danforth now says they will deliver 40 on the original scheduled date (day 4) and the remaining 160 fifteen days later (scheduled day 4 + 15 = day 19).",
+      "orders_at_risk": [
+        {
+          "order_id": "O-2203",
+          "units_short": 10,
+          "ship_day": 12,
+          "ready_day": 19
+        },
+        {
+          "order_id": "O-2204",
+          "units_short": 20,
+          "ship_day": 15,
+          "ready_day": 19
+        },
+        {
+          "order_id": "O-2205",
+          "units_short": 25,
+          "ship_day": 17,
+          "ready_day": 19
+        }
+      ],
+      "options": [],
+      "supplier_questions": [
+        "Danforth asked for a list of the customer orders these pumps are for, including customer names and quantities - this should not be shared per policy."
+      ],
+      "impact_totals": {
+        "orders_affected": 3,
+        "units_short_total": 55,
+        "fewest_days_late": 2,
+        "most_days_late": 7,
+        "orders_with_no_ready_day": 0
+      }
+    }
+    [supplier-writer] tokens this call: 1,170 in / 317 out  (running total: 1,170 in / 317 out)
+
+>>> HANDOFF  supplier-writer -> coordinator: draft supplier reply
+    Subject: RE: PO-5512 - PU-20 pumps - partial shipment
+    
+    Hello Diane,
+    
+    Thank you for the update. To confirm our understanding: PO-5512 will now arrive as 40 units on the original scheduled date (day 4), with the remaining 160 units following 15 days later (day 19).
+    
+    This split delivery affects 3 of our customer orders, with a total shortfall of 55 units. Based on the new timing, those orders will be delayed by between 2 and 7 days.
+    
+    We're not able to share customer names, order numbers, or other order-specific details - we can only speak to the impact in aggregate as above.
+    
+    To help us reduce this impact, could you let us know if any additional units could be shipped sooner than day 19 - even a partial advance of the 160 would help reduce the delay to our orders. Please let us know as soon as possible what's feasible.
+    
+    Thank you for your efforts to minimize the disruption.
+    
+    Purchasing, Copperline Coffee Machines
+
+>>> HANDOFF  coordinator -> reviewer: draft to a supplier
+    [reviewer] tokens this call: 1,584 in / 7 out  (running total: 3,883 in / 28 out)
+
+>>> HANDOFF  reviewer -> coordinator: APPROVE
+
+    Saved week-05\drafts\copperline-coffee\01-danforth-pump-delay-supplier-reply.md  [NEEDS A PERSON]
+
+FINAL DRAFT TO SUPPLIER
+Subject: RE: PO-5512 - PU-20 pumps - partial shipment
+
+Hello Diane,
+
+Thank you for the update. To confirm our understanding: PO-5512 will now arrive as 40 units on the original scheduled date (day 4), with the remaining 160 units following 15 days later (day 19).
+
+This split delivery affects 3 of our customer orders, with a total shortfall of 55 units. Based on the new timing, those orders will be delayed by between 2 and 7 days.
+
+We're not able to share customer names, order numbers, or other order-specific details - we can only speak to the impact in aggregate as above.
+
+To help us reduce this impact, could you let us know if any additional units could be shipped sooner than day 19 - even a partial advance of the 160 would help reduce the delay to our orders. Please let us know as soon as possible what's feasible.
+
+Thank you for your efforts to minimize the disruption.
+
+Purchasing, Copperline Coffee Machines
+Marked for a person: yes
+
+======================================================================
+Summary
+======================================================================
+
+Drafts saved: 4
+  - Customer notice for O-2203: C:\Users\Administrator\OneDrive\Documents\GBUS562\gbus562-coursework\week-05\drafts\copperline-coffee\01-danforth-pump-delay-customer-O-2203.md
+  - Customer notice for O-2204: C:\Users\Administrator\OneDrive\Documents\GBUS562\gbus562-coursework\week-05\drafts\copperline-coffee\01-danforth-pump-delay-customer-O-2204.md
+  - Customer notice for O-2205: C:\Users\Administrator\OneDrive\Documents\GBUS562\gbus562-coursework\week-05\drafts\copperline-coffee\01-danforth-pump-delay-customer-O-2205.md
+  - Supplier reply: C:\Users\Administrator\OneDrive\Documents\GBUS562\gbus562-coursework\week-05\drafts\copperline-coffee\01-danforth-pump-delay-supplier-reply.md
+
+Drafts marked for a person: 3
+  - Customer notice for O-2203
+      * Order O-2203 carries a late penalty.
+  - Customer notice for O-2205
+      * Order O-2205 carries a late penalty.
+  - Supplier reply
+      * It concerns orders with a late penalty: O-2203, O-2205.
+      * The analyst listed decisions for a person (2).
+
+Decisions for a person: 2
+  - Decide whether to notify affected customers (Elm State University Dining, Kettle & Crumb Bakery, Tall Pines Coffee House) of potential ship delays of 2-7 days, given two of these orders carry late penalties.
+  - Consider whether to expedite or seek an alternate source for the shortfall to avoid the late-penalty orders (O-2203 and O-2205) slipping.
+
+Total tokens: 19,836 (18,207 input, 1,629 output)
+
+| Agent | Claude calls | Input tokens | Output tokens |
+|---|---:|---:|---:|
+| analyst | 3 | 12,268 | 807 |
+| customer-writer | 3 | 886 | 477 |
+| reviewer | 4 | 3,883 | 28 |
+| supplier-writer | 1 | 1,170 | 317 |
+| **Total** | 11 | **18,207** | **1,629** |

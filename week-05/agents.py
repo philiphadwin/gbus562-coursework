@@ -15,11 +15,10 @@ import anthropic
 from mcp import ClientSession
 from mcp.client.stdio import StdioServerParameters, stdio_client
 
+from orgdata import resolve_org
+
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parent
-DATA_DIR = HERE / "brookfield-bikes"
-PROMPTS_DIR = DATA_DIR / "prompts"
-DRAFTS_DIR = HERE / "drafts"
 SERVER = HERE / "supply_mcp_server.py"
 # The key sits in the folder above the repository, never inside it.
 KEY_FILES = [REPO.parent / "API Key.txt", REPO.parent / "API-Key.txt"]
@@ -53,8 +52,27 @@ def load_api_key():
              f"{KEY_FILES[0].name} in {REPO.parent}.")
 
 
+# ---------- the company (--org) ----------
+# One company per run: its folder holds the CSV files, prompts/ and supplier-emails/.
+
+ORG_DIR = resolve_org(None)  # brookfield-bikes until set_org is called
+
+
+def set_org(org):
+    """Use a company folder (a path, or a folder name under week-05). None = Brookfield."""
+    global ORG_DIR
+    ORG_DIR = resolve_org(org)
+    return ORG_DIR
+
+
+def drafts_dir():
+    """Each company's drafts go in their own folder: week-05/drafts/<company folder name>."""
+    return HERE / "drafts" / ORG_DIR.name
+
+
 def read_prompt(name):
-    return (PROMPTS_DIR / f"{name}.txt").read_text(encoding="utf-8-sig").strip()
+    """Read on every call, so a prompt edit takes effect on the next run."""
+    return (ORG_DIR / "prompts" / f"{name}.txt").read_text(encoding="utf-8-sig").strip()
 
 
 class Usage:
@@ -216,7 +234,8 @@ class ServerLog:
 
 
 def supply_server():
-    return StdioServerParameters(command=sys.executable, args=[str(SERVER)], cwd=str(HERE))
+    return StdioServerParameters(command=sys.executable,
+                                 args=[str(SERVER), "--org", str(ORG_DIR)], cwd=str(HERE))
 
 
 async def open_mcp(stack, server_log):

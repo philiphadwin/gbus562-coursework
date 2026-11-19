@@ -1,0 +1,51 @@
+
+======================================================================
+Orchestrator for 04-pelham-maintenance-closure.eml, company copperline-coffee  (model claude-sonnet-5)
+======================================================================
+bill-of-materials.csv (bom): product='product', part_id='part_id', per_unit='per_unit'
+orders.csv (orders): order_id='order_id', customer='customer', product='product', qty='units', ship_day='ship_by_day', penalty='late_penalty', contact_email='contact_email'
+parts.csv (parts): part_id='part_id', on_hand='on_hand', supplier='supplier', description='description'
+inbound.csv (inbound): part_id='part_id', qty='qty', arrival_day='arrives_in_days', po_number='po_number', supplier='supplier'
+suppliers.csv (suppliers): supplier='supplier', contact_name='contact_name', contact_email='contact_email', part_id='part_id'
+supply-mcp: Loaded Copperline Coffee: 4 parts, 10 orders, 4 scheduled shipments from C:\Users\Administrator\OneDrive\Documents\GBUS562\gbus562-coursework\week-05\copperline-coffee
+supply-mcp: Columns used:
+bill-of-materials.csv (bom): product='product', part_id='part_id', per_unit='per_unit'
+orders.csv (orders): order_id='order_id', customer='customer', product='product', qty='units', ship_day='ship_by_day', penalty='late_penalty', contact_email='contact_email'
+parts.csv (parts): part_id='part_id', on_hand='on_hand', supplier='supplier', description='description'
+inbound.csv (inbound): part_id='part_id', qty='qty', arrival_day='arrives_in_days', po_number='po_number', supplier='supplier'
+suppliers.csv (suppliers): supplier='supplier', contact_name='contact_name', contact_email='contact_email', part_id='part_id'
+
+>>> HANDOFF  user -> orchestrator: supplier email
+    [orchestrator] tokens this call: 1,349 in / 235 out  (running total: 1,349 in / 235 out)
+
+[orchestrator] says: This email explicitly states no impact to the order—ships before closure, arrives on schedule, no action needed. No analysis or drafting is required.
+
+======================================================================
+CHOICE 1 of 10: finish({"summary": "Supplier (Pelham Fittings) notified of a one-week plant maintenance closure starting in 4 weeks. They confirmed PO-5540 (60 SW-3 steam wands) ships before the closure and will arrive on schedule — no impact to Copperline orders. No analyst review, supplier reply, or customer notice needed. Filed for awareness only.", "decision_needed": false})
+======================================================================
+
+======================================================================
+Orchestrator's summary
+======================================================================
+
+Supplier (Pelham Fittings) notified of a one-week plant maintenance closure starting in 4 weeks. They confirmed PO-5540 (60 SW-3 steam wands) ships before the closure and will arrive on schedule — no impact to Copperline orders. No analyst review, supplier reply, or customer notice needed. Filed for awareness only.
+
+A person must make a decision: no
+Tool calls used: 1 of 10
+
+======================================================================
+Summary
+======================================================================
+
+Drafts saved: 0
+
+Drafts marked for a person: 0
+
+Decisions for a person: 0
+
+Total tokens: 1,584 (1,349 input, 235 output)
+
+| Agent | Claude calls | Input tokens | Output tokens |
+|---|---:|---:|---:|
+| orchestrator | 1 | 1,349 | 235 |
+| **Total** | 1 | **1,349** | **235** |

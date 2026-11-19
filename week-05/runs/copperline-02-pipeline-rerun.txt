@@ -1,0 +1,323 @@
+
+======================================================================
+Pipeline for 02-marlow-boiler-options.eml, company copperline-coffee  (model claude-sonnet-5)
+======================================================================
+bill-of-materials.csv (bom): product='product', part_id='part_id', per_unit='per_unit'
+orders.csv (orders): order_id='order_id', customer='customer', product='product', qty='units', ship_day='ship_by_day', penalty='late_penalty', contact_email='contact_email'
+parts.csv (parts): part_id='part_id', on_hand='on_hand', supplier='supplier', description='description'
+inbound.csv (inbound): part_id='part_id', qty='qty', arrival_day='arrives_in_days', po_number='po_number', supplier='supplier'
+suppliers.csv (suppliers): supplier='supplier', contact_name='contact_name', contact_email='contact_email', part_id='part_id'
+
+======================================================================
+Step 1: supply analyst
+======================================================================
+supply-mcp: Loaded Copperline Coffee: 4 parts, 10 orders, 4 scheduled shipments from C:\Users\Administrator\OneDrive\Documents\GBUS562\gbus562-coursework\week-05\copperline-coffee
+supply-mcp: Columns used:
+bill-of-materials.csv (bom): product='product', part_id='part_id', per_unit='per_unit'
+orders.csv (orders): order_id='order_id', customer='customer', product='product', qty='units', ship_day='ship_by_day', penalty='late_penalty', contact_email='contact_email'
+parts.csv (parts): part_id='part_id', on_hand='on_hand', supplier='supplier', description='description'
+inbound.csv (inbound): part_id='part_id', qty='qty', arrival_day='arrives_in_days', po_number='po_number', supplier='supplier'
+suppliers.csv (suppliers): supplier='supplier', contact_name='contact_name', contact_email='contact_email', part_id='part_id'
+
+>>> HANDOFF  coordinator -> analyst: supplier email
+    From: Victor Lindqvist <v.lindqvist@marlowmetal.example>
+    Subject: PO-5520 - BL-12 boilers - please choose a shipping option
+    
+    Hi,
+    
+    About PO-5520 for 200 BL-12 boilers: our welding cell is running at half
+    capacity this month, so we can't ship the whole order on time. We can offer
+    two options:
+    
+    Option A: Ship 80 boilers on the scheduled date, and the remaining 120 two
+    weeks after that.
+    
+    Option B: Ship all 200 boilers together, six days after the scheduled date.
+    
+    Please let us know which option you'd like within three business days. If we
+    don't hear from you by then, we'll go with Option B.
+    
+    Regards,
+    Victor Lindqvist
+    Sales Coordinator, Marlow Metalworks
+    [analyst] tokens this call: 2,874 in / 130 out  (running total: 2,874 in / 130 out)
+
+--- [analyst] step 1: get_part
+Inputs: {"part_id": "BL-12"}
+Result: {
+  "part_id": "BL-12",
+  "description": "1.2-liter boiler",
+  "on_hand": 60,
+  "supplier": "Marlow Metalworks",
+  "scheduled_shipments": [
+    {
+      "po_number": "PO-5520",
+      "qty": 200,
+      "arrives_in_days": 7
+    }
+  ],
+  "used_in_products": [
+    {
+      "product": "Cafe One",
+      "qt...
+
+--- [analyst] step 2: get_orders_for_part
+Inputs: {"part_id": "BL-12"}
+Result: {
+  "part_id": "BL-12",
+  "orders": [
+    {
+      "order_id": "O-2201",
+      "customer": "Morning Ritual Cafe",
+      "product": "Cafe One",
+      "qty": 20,
+      "units_needed": 20,
+      "ship_day": 6,
+      "late_penalty": false
+    },
+    {
+      "order_id": "O-2202",
+      "customer": "Harbor...
+    [analyst] tokens this call: 3,924 in / 285 out  (running total: 6,798 in / 415 out)
+
+--- [analyst] step 3: check_coverage
+Inputs: {"part_id": "BL-12", "arrivals": [{"qty": 80, "arrives_in_days": 7}, {"qty": 120, "arrives_in_days": 21}]}
+Result: {
+  "part_id": "BL-12",
+  "on_hand": 60,
+  "arrivals": [
+    {
+      "qty": 80,
+      "arrives_in_days": 7
+    },
+    {
+      "qty": 120,
+      "arrives_in_days": 21
+    }
+  ],
+  "orders": [
+    {
+      "order_id": "O-2201",
+      "customer": "Morning Ritual Cafe",
+      "product": "Cafe One",
+     ...
+
+--- [analyst] step 4: check_coverage
+Inputs: {"part_id": "BL-12", "arrivals": [{"qty": 200, "arrives_in_days": 13}]}
+Result: {
+  "part_id": "BL-12",
+  "on_hand": 60,
+  "arrivals": [
+    {
+      "qty": 200,
+      "arrives_in_days": 13
+    }
+  ],
+  "orders": [
+    {
+      "order_id": "O-2201",
+      "customer": "Morning Ritual Cafe",
+      "product": "Cafe One",
+      "units_needed": 20,
+      "ship_day": 6,
+      "late_pen...
+    [analyst] tokens this call: 5,827 in / 999 out  (running total: 12,625 in / 1,414 out)
+
+>>> HANDOFF  analyst -> coordinator: brief (4 tool calls)
+
+======================================================================
+ANALYST'S BRIEF
+======================================================================
+{
+  "part_id": "BL-12",
+  "what_changed": "Supplier Marlow Metalworks cannot ship the full PO-5520 (200 units) on the originally scheduled arrival day (day 7) and offers two options: Option A – 80 units on day 7 (scheduled day) and the remaining 120 units two weeks after that (day 7 + 14 = day 21); Option B – all 200 units six days after the scheduled date (day 7 + 6 = day 13). If no choice is made within three business days, the supplier will default to Option B.",
+  "orders_at_risk": [
+    {
+      "order_id": "O-2203",
+      "customer": "Elm State University Dining",
+      "units_short": 40,
+      "ship_day": 12,
+      "ready_day": 13,
+      "late_penalty": true
+    }
+  ],
+  "options": [
+    {
+      "name": "Option A (80 on day 7, 120 on day 21)",
+      "order_ids_at_risk": [
+        "O-2205"
+      ]
+    },
+    {
+      "name": "Option B (200 on day 13, default if no response)",
+      "order_ids_at_risk": [
+        "O-2203"
+      ]
+    }
+  ],
+  "decisions_for_a_person": [
+    "Choose between Option A (puts order O-2205, a penalty order shipping day 17, at risk by 4 days) and Option B (puts order O-2203, a penalty order shipping day 12, at risk by 1 day) before the supplier's default to Option B kicks in.",
+    "Respond to Marlow Metalworks within three business days with the chosen option, or Option B will be applied automatically."
+  ],
+  "supplier_questions": [
+    "Which shipping option (A or B) would Copperline like to choose for PO-5520?"
+  ]
+}
+
+======================================================================
+Step 2: customer notices (1 order(s) at risk)
+======================================================================
+
+>>> HANDOFF  coordinator -> customer-writer: facts for order O-2203
+    {
+      "order_id": "O-2203",
+      "customer": "Elm State University Dining",
+      "product": "Cafe One",
+      "quantity": 50,
+      "days_late": 1
+    }
+    [customer-writer] tokens this call: 292 in / 188 out  (running total: 292 in / 188 out)
+
+>>> HANDOFF  customer-writer -> coordinator: draft notice for O-2203
+    Subject: Update on Your Order O-2203
+    
+    Dear Elm State University Dining,
+    
+    We're writing about your order O-2203 for 50 Cafe One units. We apologize for the delay — your order is now expected to ship 1 day later than originally planned, due to a delay in a part from one of our suppliers.
+    
+    We understand timing is important for your operations and appreciate your patience as we work to get your order out as soon as possible. If you have any questions in the meantime, please don't hesitate to reach out.
+    
+    Thank you for your understanding.
+    
+    Customer Service, Copperline Coffee Machines
+
+>>> HANDOFF  coordinator -> reviewer: draft to a customer
+    [reviewer] tokens this call: 585 in / 168 out  (running total: 585 in / 168 out)
+
+>>> HANDOFF  reviewer -> coordinator: APPROVE
+
+    Saved week-05\drafts\copperline-coffee\02-marlow-boiler-options-customer-O-2203.md  [NEEDS A PERSON]
+
+FINAL DRAFT TO CUSTOMER O-2203
+Subject: Update on Your Order O-2203
+
+Dear Elm State University Dining,
+
+We're writing about your order O-2203 for 50 Cafe One units. We apologize for the delay — your order is now expected to ship 1 day later than originally planned, due to a delay in a part from one of our suppliers.
+
+We understand timing is important for your operations and appreciate your patience as we work to get your order out as soon as possible. If you have any questions in the meantime, please don't hesitate to reach out.
+
+Thank you for your understanding.
+
+Customer Service, Copperline Coffee Machines
+Marked for a person: yes
+
+======================================================================
+Step 3: reply to the supplier
+======================================================================
+
+>>> HANDOFF  coordinator -> supplier-writer: supplier email + brief, customer names removed
+    {
+      "part_id": "BL-12",
+      "what_changed": "Supplier Marlow Metalworks cannot ship the full PO-5520 (200 units) on the originally scheduled arrival day (day 7) and offers two options: Option A – 80 units on day 7 (scheduled day) and the remaining 120 units two weeks after that (day 7 + 14 = day 21); Option B – all 200 units six days after the scheduled date (day 7 + 6 = day 13). If no choice is made within three business days, the supplier will default to Option B.",
+      "orders_at_risk": [
+        {
+          "order_id": "O-2203",
+          "units_short": 40,
+          "ship_day": 12,
+          "ready_day": 13
+        }
+      ],
+      "options": [
+        {
+          "name": "Option A (80 on day 7, 120 on day 21)",
+          "order_ids_at_risk": [
+            "O-2205"
+          ]
+        },
+        {
+          "name": "Option B (200 on day 13, default if no response)",
+          "order_ids_at_risk": [
+            "O-2203"
+          ]
+        }
+      ],
+      "supplier_questions": [
+        "Which shipping option (A or B) would Copperline like to choose for PO-5520?"
+      ]
+    }
+    [supplier-writer] tokens this call: 987 in / 280 out  (running total: 987 in / 280 out)
+
+>>> HANDOFF  supplier-writer -> coordinator: draft supplier reply
+    Subject: RE: PO-5520 - BL-12 boilers - please choose a shipping option
+    
+    Hi Victor,
+    
+    Thanks for flagging this. To confirm our understanding:
+    
+    - Option A: 80 units on day 7, remaining 120 units on day 21
+    - Option B: all 200 units on day 13 (default if we don't respond)
+    
+    Under Option B, we are short 40 units against one order's ship date, which would delay fulfillment by about 1 day against that order's readiness. We're still reviewing impact under Option A.
+    
+    We will confirm our choice within the three business days you've requested.
+    
+    In the meantime, is there any way to ship more units sooner than either option allows - for example, a partial shipment ahead of day 7 or 13 - to reduce the shortfall? Any improvement there would help us.
+    
+    Regards,
+    Purchasing, Copperline Coffee Machines
+
+>>> HANDOFF  coordinator -> reviewer: draft to a supplier
+    [reviewer] tokens this call: 1,040 in / 306 out  (running total: 1,625 in / 474 out)
+
+>>> HANDOFF  reviewer -> coordinator: APPROVE
+
+    Saved week-05\drafts\copperline-coffee\02-marlow-boiler-options-supplier-reply.md  [NEEDS A PERSON]
+
+FINAL DRAFT TO SUPPLIER
+Subject: RE: PO-5520 - BL-12 boilers - please choose a shipping option
+
+Hi Victor,
+
+Thanks for flagging this. To confirm our understanding:
+
+- Option A: 80 units on day 7, remaining 120 units on day 21
+- Option B: all 200 units on day 13 (default if we don't respond)
+
+Under Option B, we are short 40 units against one order's ship date, which would delay fulfillment by about 1 day against that order's readiness. We're still reviewing impact under Option A.
+
+We will confirm our choice within the three business days you've requested.
+
+In the meantime, is there any way to ship more units sooner than either option allows - for example, a partial shipment ahead of day 7 or 13 - to reduce the shortfall? Any improvement there would help us.
+
+Regards,
+Purchasing, Copperline Coffee Machines
+Marked for a person: yes
+
+======================================================================
+Summary
+======================================================================
+
+Drafts saved: 2
+  - Customer notice for O-2203: C:\Users\Administrator\OneDrive\Documents\GBUS562\gbus562-coursework\week-05\drafts\copperline-coffee\02-marlow-boiler-options-customer-O-2203.md
+  - Supplier reply: C:\Users\Administrator\OneDrive\Documents\GBUS562\gbus562-coursework\week-05\drafts\copperline-coffee\02-marlow-boiler-options-supplier-reply.md
+
+Drafts marked for a person: 2
+  - Customer notice for O-2203
+      * Order O-2203 carries a late penalty.
+  - Supplier reply
+      * It concerns orders with a late penalty: O-2203.
+
+Decisions for a person: 2
+  - Choose between Option A (puts order O-2205, a penalty order shipping day 17, at risk by 4 days) and Option B (puts order O-2203, a penalty order shipping day 12, at risk by 1 day) before the supplier's default to Option B kicks in.
+  - Respond to Marlow Metalworks within three business days with the chosen option, or Option B will be applied automatically.
+
+Total tokens: 17,885 (15,529 input, 2,356 output)
+
+| Agent | Claude calls | Input tokens | Output tokens |
+|---|---:|---:|---:|
+| analyst | 3 | 12,625 | 1,414 |
+| customer-writer | 1 | 292 | 188 |
+| reviewer | 2 | 1,625 | 474 |
+| supplier-writer | 1 | 987 | 280 |
+| **Total** | 7 | **15,529** | **2,356** |
