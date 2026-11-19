@@ -1,0 +1,325 @@
+
+======================================================================
+Pipeline for 01-northgate-controller-delay.eml  (model claude-sonnet-5)
+======================================================================
+
+======================================================================
+Step 1: supply analyst
+======================================================================
+supply-mcp: Loaded 3 parts, 10 orders, 3 scheduled shipments from C:\Users\Administrator\OneDrive\Documents\GBUS562\gbus562-coursework\week-05\brookfield-bikes
+
+>>> HANDOFF  coordinator -> analyst: supplier email
+    From: Karen Walsh <k.walsh@northgatedrive.example>
+    Subject: PO-7781 - MC-500 controllers - revised shipment schedule
+    
+    Hello,
+    
+    I'm writing about PO-7781 for 400 MC-500 motor controllers. Our chip supplier
+    has had a production problem, and we can't ship the full order on the scheduled
+    date.
+    
+    We can ship 120 of the 400 controllers on the scheduled date. The remaining 280
+    will follow three weeks later.
+    
+    I'm sorry for the trouble this causes. Please let us know which of your
+    customers are most affected, so we can understand the impact on your side. If
+    you would like to discuss other options, I'm available this week.
+    
+    Karen Walsh
+    Account Manager, Northgate Drive Systems
+    [analyst] tokens this call: 2,727 in / 125 out  (running total: 2,727 in / 125 out)
+
+--- [analyst] step 1: get_part
+Inputs: {"part_id": "MC-500"}
+Result: {
+  "part_id": "MC-500",
+  "description": "Motor controller",
+  "on_hand": 40,
+  "supplier": "Northgate Drive Systems",
+  "scheduled_shipments": [
+    {
+      "po_number": "PO-7781",
+      "qty": 400,
+      "arrives_in_days": 5
+    }
+  ],
+  "used_in_models": [
+    {
+      "model": "Commuter E",
+    ...
+
+--- [analyst] step 2: get_orders_for_part
+Inputs: {"part_id": "MC-500"}
+Result: {
+  "part_id": "MC-500",
+  "orders": [
+    {
+      "order_id": "O-1041",
+      "customer": "Riverside Cycles",
+      "model": "Commuter E",
+      "bikes": 40,
+      "units_needed": 40,
+      "ship_day": 7,
+      "late_penalty": false
+    },
+    {
+      "order_id": "O-1042",
+      "customer": "Blue R...
+    [analyst] tokens this call: 3,767 in / 115 out  (running total: 6,494 in / 240 out)
+
+--- [analyst] step 3: check_coverage
+Inputs: {"part_id": "MC-500", "arrivals": [{"qty": 120, "arrives_in_days": 5}, {"qty": 280, "arrives_in_days": 26}]}
+Result: {
+  "part_id": "MC-500",
+  "on_hand": 40,
+  "arrivals": [
+    {
+      "qty": 120,
+      "arrives_in_days": 5
+    },
+    {
+      "qty": 280,
+      "arrives_in_days": 26
+    }
+  ],
+  "orders": [
+    {
+      "order_id": "O-1041",
+      "customer": "Riverside Cycles",
+      "model": "Commuter E",
+      ...
+    [analyst] tokens this call: 4,756 in / 517 out  (running total: 11,250 in / 757 out)
+
+>>> HANDOFF  analyst -> coordinator: brief (3 tool calls)
+    {
+      "part_id": "MC-500",
+      "what_changed": "Of the 400 MC-500 controllers on PO-7781, only 120 will arrive on day 5 as originally scheduled; the remaining 280 will now arrive on day 26 (three weeks later) instead of all 400 on day 5.",
+      "orders_at_risk": [
+        {
+          "order_id": "O-1043",
+          "customer": "City of Ashford Bike Share",
+          "units_short": 10,
+          "ship_day": 14,
+          "ready_day": 26,
+          "late_penalty": true
+        },
+        {
+          "order_id": "O-1044",
+          "customer": "Main Street Bikes",
+          "units_short": 30,
+          "ship_day": 18,
+          "ready_day": 26,
+          "late_penalty": false
+        },
+        {
+          "order_id": "O-1045",
+          "customer": "Lakeview Rentals",
+          "units_short": 50,
+          "ship_day": 21,
+          "ready_day": 26,
+          "late_penalty": false
+        }
+      ],
+      "options": [],
+      "decisions_for_a_person": [
+        "Decide whether to accept the revised schedule (120 on day 5, 280 on day 26) given it delays O-1043 (penalty order, 12 days late), O-1044 (8 days late), and O-1045 (5 days late).",
+        "Consider contacting Northgate to explore expediting part of the 280-unit balance, especially for O-1043 which carries a late penalty.",
+        "Decide whether to discuss alternative options with Karen Walsh this week as she offered."
+      ],
+      "supplier_questions": [
+        "Karen asked which customers are most affected by the delay so Northgate can understand the impact.",
+        "Karen offered to discuss other options this week if Brookfield wants to pursue alternatives."
+      ]
+    }
+
+======================================================================
+Step 2: customer notices (3 order(s) at risk)
+======================================================================
+
+>>> HANDOFF  coordinator -> customer-writer: facts for order O-1043
+    {
+      "order_id": "O-1043",
+      "customer": "City of Ashford Bike Share",
+      "model": "Commuter E",
+      "quantity": 100,
+      "days_late": 12
+    }
+    [customer-writer] tokens this call: 349 in / 199 out  (running total: 349 in / 199 out)
+
+>>> HANDOFF  customer-writer -> coordinator: draft notice for O-1043
+    Subject: Update on Your Order O-1043
+    
+    Dear City of Ashford Bike Share,
+    
+    We're writing to update you on order O-1043 for 100 Commuter E bicycles. This order is now expected to ship 12 days later than originally planned.
+    
+    We're sorry for the delay. It was caused by a delay in a part from one of our suppliers.
+    
+    We understand timing is important for your operations, and we appreciate your patience as we work to get your order out as soon as possible. If anything changes, we'll be sure to keep you informed.
+    
+    Thank you for your understanding.
+    
+    Customer Service, Brookfield Bicycle Company
+
+>>> HANDOFF  coordinator -> reviewer: draft to a customer
+    [reviewer] tokens this call: 600 in / 7 out  (running total: 600 in / 7 out)
+
+>>> HANDOFF  reviewer -> coordinator: APPROVE
+
+    Saved week-05\drafts\01-northgate-controller-delay-customer-O-1043.md  [NEEDS A PERSON]
+
+>>> HANDOFF  coordinator -> customer-writer: facts for order O-1044
+    {
+      "order_id": "O-1044",
+      "customer": "Main Street Bikes",
+      "model": "Cargo E",
+      "quantity": 30,
+      "days_late": 8
+    }
+    [customer-writer] tokens this call: 346 in / 187 out  (running total: 695 in / 386 out)
+
+>>> HANDOFF  customer-writer -> coordinator: draft notice for O-1044
+    Subject: Update on Your Order O-1044
+    
+    Dear Main Street Bikes,
+    
+    We're writing with an update on order O-1044 for 30 Cargo E bicycles.
+    
+    We're sorry to let you know this order is now expected to ship 8 days later than originally planned. This delay is due to a delay in a part from one of our suppliers.
+    
+    We understand the inconvenience this may cause and appreciate your patience. If you have any questions in the meantime, please don't hesitate to reach out.
+    
+    Thank you for your understanding.
+    
+    Customer Service, Brookfield Bicycle Company
+
+>>> HANDOFF  coordinator -> reviewer: draft to a customer
+    [reviewer] tokens this call: 585 in / 7 out  (running total: 1,185 in / 14 out)
+
+>>> HANDOFF  reviewer -> coordinator: APPROVE
+
+    Saved week-05\drafts\01-northgate-controller-delay-customer-O-1044.md  [READY FOR A FINAL CHECK]
+
+>>> HANDOFF  coordinator -> customer-writer: facts for order O-1045
+    {
+      "order_id": "O-1045",
+      "customer": "Lakeview Rentals",
+      "model": "Commuter E",
+      "quantity": 50,
+      "days_late": 5
+    }
+    [customer-writer] tokens this call: 347 in / 192 out  (running total: 1,042 in / 578 out)
+
+>>> HANDOFF  customer-writer -> coordinator: draft notice for O-1045
+    Subject: Update on Your Order O-1045
+    
+    Dear Lakeview Rentals,
+    
+    We're writing to update you on order O-1045 for 50 Commuter E bicycles. We apologize for the inconvenience, but this order is now expected to ship 5 days later than originally planned.
+    
+    The delay is due to a delay in a part from one of our suppliers. We understand timing is important for your business and regret any disruption this may cause.
+    
+    We will continue monitoring the order and let you know if there are any further changes. Thank you for your patience and understanding.
+    
+    Customer Service, Brookfield Bicycle Company
+
+>>> HANDOFF  coordinator -> reviewer: draft to a customer
+    [reviewer] tokens this call: 591 in / 7 out  (running total: 1,776 in / 21 out)
+
+>>> HANDOFF  reviewer -> coordinator: APPROVE
+
+    Saved week-05\drafts\01-northgate-controller-delay-customer-O-1045.md  [READY FOR A FINAL CHECK]
+
+======================================================================
+Step 3: reply to the supplier
+======================================================================
+
+>>> HANDOFF  coordinator -> supplier-writer: supplier email + brief, customer names removed
+    {
+      "part_id": "MC-500",
+      "what_changed": "Of the 400 MC-500 controllers on PO-7781, only 120 will arrive on day 5 as originally scheduled; the remaining 280 will now arrive on day 26 (three weeks later) instead of all 400 on day 5.",
+      "orders_at_risk": [
+        {
+          "order_id": "O-1043",
+          "units_short": 10,
+          "ship_day": 14,
+          "ready_day": 26
+        },
+        {
+          "order_id": "O-1044",
+          "units_short": 30,
+          "ship_day": 18,
+          "ready_day": 26
+        },
+        {
+          "order_id": "O-1045",
+          "units_short": 50,
+          "ship_day": 21,
+          "ready_day": 26
+        }
+      ],
+      "options": [],
+      "supplier_questions": [
+        "Karen asked which customers are most affected by the delay so Northgate can understand the impact.",
+        "Karen offered to discuss other options this week if Brookfield wants to pursue alternatives."
+      ]
+    }
+    [supplier-writer] tokens this call: 951 in / 357 out  (running total: 951 in / 357 out)
+
+>>> HANDOFF  supplier-writer -> coordinator: draft supplier reply
+    Subject: RE: PO-7781 - MC-500 controllers - revised shipment schedule
+    
+    Hello Karen,
+    
+    Thank you for the update. To confirm our understanding: of the 400 MC-500 controllers on PO-7781, 120 will ship on the original day-5 schedule, with the remaining 280 now arriving on day 26 instead of day 5.
+    
+    This delay affects three of our outbound orders, which will be short a combined 90 units and delayed as follows:
+    
+    - Order short 10 units, originally due to ship day 14 — now delayed until day 26
+    - Order short 30 units, originally due to ship day 18 — now delayed until day 26
+    - Order short 50 units, originally due to ship day 21 — now delayed until day 26
+    
+    We're not able to share details on our customers. If there is any way to expedite a portion of the 280-unit balance sooner than day 26, even in partial batches, that would help reduce the impact on our side. Please let us know what's possible.
+    
+    We'll confirm our position by the time you need a response this week.
+    
+    Best regards,
+    Purchasing, Brookfield Bicycle Company
+
+>>> HANDOFF  coordinator -> reviewer: draft to a supplier
+    [reviewer] tokens this call: 1,050 in / 7 out  (running total: 2,826 in / 28 out)
+
+>>> HANDOFF  reviewer -> coordinator: APPROVE
+
+    Saved week-05\drafts\01-northgate-controller-delay-supplier-reply.md  [NEEDS A PERSON]
+
+======================================================================
+Summary
+======================================================================
+
+Drafts saved: 4
+  - Customer notice for O-1043: C:\Users\Administrator\OneDrive\Documents\GBUS562\gbus562-coursework\week-05\drafts\01-northgate-controller-delay-customer-O-1043.md
+  - Customer notice for O-1044: C:\Users\Administrator\OneDrive\Documents\GBUS562\gbus562-coursework\week-05\drafts\01-northgate-controller-delay-customer-O-1044.md
+  - Customer notice for O-1045: C:\Users\Administrator\OneDrive\Documents\GBUS562\gbus562-coursework\week-05\drafts\01-northgate-controller-delay-customer-O-1045.md
+  - Supplier reply: C:\Users\Administrator\OneDrive\Documents\GBUS562\gbus562-coursework\week-05\drafts\01-northgate-controller-delay-supplier-reply.md
+
+Drafts marked for a person: 2
+  - Customer notice for O-1043
+      * Order O-1043 carries a late penalty.
+  - Supplier reply
+      * It concerns orders with a late penalty: O-1043.
+
+Decisions for a person: 3
+  - Decide whether to accept the revised schedule (120 on day 5, 280 on day 26) given it delays O-1043 (penalty order, 12 days late), O-1044 (8 days late), and O-1045 (5 days late).
+  - Consider contacting Northgate to explore expediting part of the 280-unit balance, especially for O-1043 which carries a late penalty.
+  - Decide whether to discuss alternative options with Karen Walsh this week as she offered.
+
+Total tokens: 17,789 (16,069 input, 1,720 output)
+
+| Agent | Claude calls | Input tokens | Output tokens |
+|---|---:|---:|---:|
+| analyst | 3 | 11,250 | 757 |
+| customer-writer | 3 | 1,042 | 578 |
+| reviewer | 4 | 2,826 | 28 |
+| supplier-writer | 1 | 951 | 357 |
+| **Total** | 11 | **16,069** | **1,720** |
