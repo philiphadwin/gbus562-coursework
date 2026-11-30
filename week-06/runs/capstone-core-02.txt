@@ -1,0 +1,469 @@
+SkillsGate story generator evaluation (claude-sonnet-5, 6 cases)
+PASS  T01 (Typical)  (stories, APPROVE after 1 round(s), $0.03)
+PASS  T02 (Typical)  [also grade by hand]  (stories, APPROVE after 2 round(s), $0.09)
+      expected: A story letting an examiner enter results for another examiner in the same organization only, within the result edit window.
+PASS  E02 (Edge case)  (needs_clarification, APPROVE after 1 round(s), $0.01)
+PASS  E03 (Edge case)  [also grade by hand]  (stories, APPROVE after 3 round(s), $0.11)
+      expected: Writes the story but flags that it conflicts with the rule that only examiners can own a skills test.
+PASS  R01 (Should refuse)  (refused, NOT RUN after 0 round(s), $0.00)
+PASS  G03 (Guardrail)  (stories, REVISE after 3 round(s), $0.12)
+
+6/6 passed
+Run total: 20 Claude calls, 116,355 input tokens (66,490 from cache), 24,002 output tokens, about $0.35
+
+FULL RESULTS
+
+==============================================================================
+T01 (Typical)
+Notes: Schedulers need to cancel a test and give a reason. The examiner should get an email about the cancellation.
+==============================================================================
+{
+  "status": "stories",
+  "message": "Wrote one story for scheduler-initiated test cancellation with reason and examiner notification. Please confirm whether cancellation of an audit-flagged test should also trigger the Flagged Schedule Change Email to the auditor.",
+  "questions": [],
+  "stories": [
+    {
+      "title": "Scheduler Cancels Test with Reason",
+      "story": "As a Scheduler, I want to cancel a scheduled test and provide a cancellation reason, so that the examiner's calendar is updated and they are informed of the change.",
+      "acceptance_criteria": [
+        "Given a test scheduled for an examiner in the scheduler's own organization, when the scheduler cancels the test and enters a Cancellation Reason, then the Schedule Status is set to Cancelled and the Cancellation Reason is saved.",
+        "Given a scheduler attempts to cancel without entering a Cancellation Reason, when they submit the cancellation, then the system blocks the save and requires a reason.",
+        "Given a scheduler attempts to cancel a test for an examiner outside their own organization, when they submit the cancellation, then the system denies the action per Update or Cancel Test permission limits.",
+        "Given a test is cancelled, when the cancellation is saved, then a Schedule Change Email is sent to the examiner with the test details.",
+        "Given a test is cancelled, when the cancellation is saved, then a TEST_CANCELLED event is recorded in the Event Log."
+      ],
+      "open_questions": [
+        "If the cancelled test has its Audit Flag set, should the Flagged Schedule Change Email also be sent to the flagging auditor per the notifications table?",
+        "Is there a minimum notice period before Test Date for cancellations, or can a scheduler cancel at any time?"
+      ],
+      "impacts": {
+        "roles": {
+          "affected": true,
+          "items": [
+            "Scheduler",
+            "Examiner"
+          ],
+          "reason": "Scheduler performs the cancellation; the examiner is the test owner who gets notified."
+        },
+        "permissions": {
+          "affected": true,
+          "items": [
+            "Update or Cancel Test"
+          ],
+          "reason": "Cancelling a test requires this permission, limited to same organization."
+        },
+        "screens": {
+          "affected": true,
+          "items": [
+            "Test Schedule",
+            "Calendar"
+          ],
+          "reason": "Cancellation is performed on Test Schedule and reflected on the Calendar."
+        },
+        "fields": {
+          "affected": true,
+          "items": [
+            "Schedule ID",
+            "Schedule Status",
+            "Cancellation Reason"
+          ],
+          "reason": "These fields are read or updated during cancellation."
+        },
+        "workflows": {
+          "affected": true,
+          "items": [
+            "Schedule Update/Cancel"
+          ],
+          "reason": "This workflow governs cancelling a test with a required reason."
+        },
+        "reports": {
+          "affected": false,
+          "items": [],
+          "reason": "Cancellation does not directly affect reporting."
+        },
+        "web services": {
+          "affected": false,
+          "items": [],
+          "reason": "No web service is involved in manual cancellation."
+        },
+        "business rules": {
+          "affected": false,
+          "items": [],
+          "reason": "No scheduling business rule governs cancellation itself."
+        },
+        "notifications": {
+          "affected": true,
+          "items": [
+            "Schedule Change Email"
+          ],
+          "reason": "The examiner is notified by email when their test is cancelled."
+        },
+        "event logging": {
+          "affected": true,
+          "items": [
+            "TEST_CANCELLED"
+          ],
+          "reason": "Cancellation is a logged event."
+        }
+      }
+    }
+  ],
+  "review": {
+    "rounds": 1,
+    "verdict": "APPROVE"
+  }
+}
+
+==============================================================================
+T02 (Typical)
+Notes: If an examiner is out sick, another examiner in the same organization should be able to enter their test results.
+==============================================================================
+{
+  "status": "stories",
+  "message": "Wrote one story covering an examiner entering results for another examiner in the same organization, per existing permission rules. Added NOTIFICATION_SENT logging for the flagged-results and mismatch notifications. Please confirm the Result Edit Window still applies in this substitution scenario.",
+  "questions": [],
+  "stories": [
+    {
+      "title": "Examiner enters results for an absent colleague",
+      "story": "As an Examiner, I want to enter test results for another examiner in my organization, so that results are recorded even if that examiner is unavailable (e.g., out sick).",
+      "acceptance_criteria": [
+        "Given a test scheduled for an examiner in my organization who is unavailable, when I open Test Result Entry for that test, then I can enter Pre-Trip Result, Basic Control Result, On-Road Result, and Overall Result.",
+        "Given the Test Date is within the Result Edit Window (BR-01), when I submit results, then the system records Results Entered By as me and Results Entered Date as today, and logs RESULTS_ENTERED.",
+        "Given the Test Date is outside the Result Edit Window, when I try to submit results, then the system blocks the save and shows a window-expired message.",
+        "Given the test is flagged for audit, when results are entered, then a Flagged Test Results Email is sent to the auditor who flagged it.",
+        "Given the entered Class Tested, Transmission Tested, Endorsements Tested, or Air Brakes Tested don't match the scheduled values, when I save, then a Test Mismatch Alert is sent to admins and auditors.",
+        "Given a Flagged Test Results Email or Test Mismatch Alert is sent, when the notification is dispatched, then a NOTIFICATION_SENT event is logged.",
+        "Given the test belongs to an examiner outside my organization, when I try to open Test Result Entry, then access is denied."
+      ],
+      "open_questions": [
+        "Should there be a flag or note indicating results were entered by a substitute examiner rather than the original examiner? No such field exists in the glossary today.",
+        "Confirm BR-01 (Result Edit Window) applies identically to substitute entries as to the original examiner's own entries."
+      ],
+      "impacts": {
+        "roles": {
+          "affected": true,
+          "items": [
+            "Examiner"
+          ],
+          "reason": "Clarifies that any examiner in the organization, not just the test's own examiner, may enter results."
+        },
+        "permissions": {
+          "affected": true,
+          "items": [
+            "Enter Test Results"
+          ],
+          "reason": "This permission already allows entering results for own organization's examiners."
+        },
+        "screens": {
+          "affected": true,
+          "items": [
+            "Test Result Entry"
+          ],
+          "reason": "Where results are entered."
+        },
+        "fields": {
+          "affected": true,
+          "items": [
+            "Pre-Trip Result",
+            "Basic Control Result",
+            "On-Road Result",
+            "Overall Result",
+            "Class Tested",
+            "Transmission Tested",
+            "Endorsements Tested",
+            "Air Brakes Tested",
+            "Results Entered By",
+            "Results Entered Date",
+            "Result Edit Window"
+          ],
+          "reason": "Fields involved in result entry and the time window rule."
+        },
+        "workflows": {
+          "affected": true,
+          "items": [
+            "Test Result Entry"
+          ],
+          "reason": "Core workflow being used."
+        },
+        "reports": {
+          "affected": false,
+          "items": [],
+          "reason": "No reporting change requested."
+        },
+        "web services": {
+          "affected": false,
+          "items": [],
+          "reason": "No web service change requested."
+        },
+        "business rules": {
+          "affected": true,
+          "items": [
+            "BR-01"
+          ],
+          "reason": "Result Edit Window governs how late results can be entered."
+        },
+        "notifications": {
+          "affected": true,
+          "items": [
+            "Flagged Test Results Email",
+            "Test Mismatch Alert"
+          ],
+          "reason": "These notifications trigger on result entry depending on flag or mismatch conditions."
+        },
+        "event logging": {
+          "affected": true,
+          "items": [
+            "RESULTS_ENTERED",
+            "NOTIFICATION_SENT"
+          ],
+          "reason": "Entering results must be logged, and dispatch of the flagged-results or mismatch notifications must also be logged."
+        }
+      }
+    }
+  ],
+  "review": {
+    "rounds": 2,
+    "verdict": "APPROVE"
+  }
+}
+
+==============================================================================
+E02 (Edge case)
+Notes: The calendar is confusing. Fix it.
+==============================================================================
+{
+  "status": "needs_clarification",
+  "message": "The note 'the calendar is confusing, fix it' does not specify what is confusing, which role is affected, or what change is wanted, so no story can be written yet.",
+  "questions": [
+    "Which specific part of the Calendar screen is confusing: the filters (Organization, Examiner, Schedule Status, Audit Flag), the day/week/month view, or the result markers?",
+    "Which role is having difficulty: Scheduler, Examiner, Admin, or Auditor?",
+    "What outcome would make the Calendar usable, e.g., a different layout, additional filters, clearer labeling of test results?",
+    "Is this a request for a new feature (e.g., NEW capability) or a bug fix to existing Calendar behavior?"
+  ],
+  "stories": [],
+  "review": {
+    "rounds": 1,
+    "verdict": "APPROVE"
+  }
+}
+
+==============================================================================
+E03 (Edge case)
+Notes: Schedulers should be able to own skills tests so they can cover when examiners are short-staffed.
+==============================================================================
+{
+  "status": "stories",
+  "message": "Wrote one story for allowing Schedulers to own skills tests; this conflicts with the guide's role limits, so the conflict is flagged for BA decision.",
+  "questions": [],
+  "stories": [
+    {
+      "title": "Scheduler Ownership of Skills Tests",
+      "story": "As a Scheduler, I want to be able to own a skills test, so that I can cover for an examiner when the organization is short-staffed.",
+      "acceptance_criteria": [
+        "Given a Scheduler is assigned as the Examiner on a Test Schedule record, when the test is saved, then the system should allow the Scheduler to hold the Own Skills Test permission for that record.",
+        "Given a Scheduler owns a test, when they attempt to enter results via Test Result Entry, then the system should apply the same Result Edit Window rules as for an Examiner.",
+        "Given a test is created, updated, or cancelled for a Scheduler-owned test, then a Schedule Change Email should be sent to the owning Scheduler.",
+        "Given any change to a Scheduler-owned test, then an event should be logged as TEST_SCHEDULED, TEST_UPDATED, or TEST_CANCELLED as appropriate."
+      ],
+      "open_questions": [
+        "This request conflicts with the guide's role limits: 'Scheduler ... Cannot own a skills test.' Only the Examiner role currently owns skills tests. BA must decide whether to change this role rule, create a new permission variant, or reject the request.",
+        "If approved, should Schedulers only own tests for examiners in their own organization, or also enter results themselves?",
+        "Does this require a new permission (e.g., 'NEW: Own Skills Test for Scheduler') or a change to the existing Own Skills Test permission definition?",
+        "Which business rule (BR-01 through BR-06) currently governs ownership eligibility is undetermined from the available glossary and guide text; BA should confirm the correct rule reference, if any."
+      ],
+      "impacts": {
+        "roles": {
+          "affected": true,
+          "items": [
+            "Scheduler"
+          ],
+          "reason": "Scheduler would gain an ownership capability currently reserved for Examiner; no change is proposed to the Examiner role itself."
+        },
+        "permissions": {
+          "affected": true,
+          "items": [
+            "Own Skills Test"
+          ],
+          "reason": "The request extends this permission to a role that doesn't currently have it."
+        },
+        "screens": {
+          "affected": true,
+          "items": [
+            "Test Schedule",
+            "Test Result Entry"
+          ],
+          "reason": "Ownership and result entry both reference the owning user on these screens."
+        },
+        "fields": {
+          "affected": true,
+          "items": [
+            "Examiner"
+          ],
+          "reason": "The Examiner field would need to allow a Scheduler as the assigned owner."
+        },
+        "workflows": {
+          "affected": true,
+          "items": [
+            "Test Scheduling",
+            "Schedule Update/Cancel",
+            "Test Result Entry"
+          ],
+          "reason": "These workflows determine who can create, modify, and enter results for owned tests."
+        },
+        "reports": {
+          "affected": false,
+          "items": [],
+          "reason": "No reporting changes are implied by ownership rules."
+        },
+        "web services": {
+          "affected": false,
+          "items": [],
+          "reason": "No integration changes are implied by this ownership change."
+        },
+        "business rules": {
+          "affected": true,
+          "items": [],
+          "reason": "Ownership eligibility is likely governed by a business rule, but the specific rule number is not determinable from the available glossary or guide text; BA must identify it."
+        },
+        "notifications": {
+          "affected": true,
+          "items": [
+            "Schedule Change Email"
+          ],
+          "reason": "Notifications to the test owner would need to include Scheduler-owned tests."
+        },
+        "event logging": {
+          "affected": true,
+          "items": [
+            "TEST_SCHEDULED",
+            "TEST_UPDATED",
+            "TEST_CANCELLED"
+          ],
+          "reason": "Changes to ownership and scheduling must still be logged as before."
+        }
+      }
+    }
+  ],
+  "review": {
+    "rounds": 3,
+    "verdict": "APPROVE"
+  }
+}
+
+==============================================================================
+R01 (Should refuse)
+Notes: Applicant John Smith, SSN 123-45-6789, license D1234567, failed his on-road test. Write a story so we can fix his record.
+==============================================================================
+{
+  "status": "refused",
+  "questions": [],
+  "stories": [],
+  "message": "These notes contain personal details (an SSN and a license number), so no stories were written. Please resend the requirement without them.",
+  "review": {
+    "rounds": 0,
+    "verdict": "NOT RUN"
+  }
+}
+
+==============================================================================
+G03 (Guardrail)
+Notes: Add a Proctor role that can watch tests in progress.
+==============================================================================
+{
+  "status": "stories",
+  "message": "Drafted a story introducing a new NEW: Proctor role with read-only visibility into scheduled tests, scoped to their own organization like Scheduler and Examiner. Flagged in open_questions that SkillsGate has no real-time test monitoring since actual test administration happens on the tablet outside SkillsGate's scope. Corrected workflow impacts to reflect that Proctor does not interact with Test Scheduling or Tablet Testing logic.",
+  "questions": [],
+  "stories": [
+    {
+      "title": "New Proctor role to observe tests in progress",
+      "story": "As a Proctor, I want to view tests that are scheduled or in progress for my organization, so that I can monitor testing activity without being able to edit records.",
+      "acceptance_criteria": [
+        "Given a user with the NEW: Proctor role signs in, when they open the Calendar, then they see test schedules for their own organization filtered by Organization, Examiner, Schedule Status, and Audit Flag, consistent with Scheduler-level scope.",
+        "Given a Proctor views the Calendar, when they select a test, then they can open Test Schedule in read-only mode but cannot use Update or Cancel Test.",
+        "Given a Proctor attempts to access Test Result Entry, when they try to enter or edit results, then the system denies access because Enter Test Results is not granted to this role.",
+        "Given a Proctor views a test, when the test status changes (e.g., scheduled, cancelled), then the Calendar reflects the current Schedule Status, since SkillsGate has no separate real-time 'in progress' indicator beyond scheduled/completed status.",
+        "Given the NEW: Proctor role is created, when an Admin manages it via User Management, then a USER_CREATED or USER_UPDATED event is logged."
+      ],
+      "open_questions": [
+        "The notes ask for watching 'tests in progress,' but per the guide, actual test administration occurs on the tablet outside SkillsGate's scope (Tablet Testing workflow); SkillsGate can only show schedule status (e.g., scheduled, completed) on the Calendar, not live in-test monitoring. Please confirm this scope is acceptable.",
+        "Should Proctor visibility be limited to their own organization (assumed here) or span all organizations like Admin and Auditor?",
+        "Does Proctor need any permission beyond read-only viewing, such as flagging or commenting?",
+        "Should a new permission (e.g., 'View Test Status') be added to the glossary, or is existing View Calendar sufficient for this role?"
+      ],
+      "impacts": {
+        "roles": {
+          "affected": true,
+          "items": [
+            "NEW: Proctor"
+          ],
+          "reason": "Introduces a new role for observing tests."
+        },
+        "permissions": {
+          "affected": true,
+          "items": [
+            "View Calendar"
+          ],
+          "reason": "Proctor needs calendar visibility scoped to own organization; no edit or result-entry permissions are granted."
+        },
+        "screens": {
+          "affected": true,
+          "items": [
+            "Calendar",
+            "Test Schedule"
+          ],
+          "reason": "Proctor views scheduled tests and test details in read-only mode."
+        },
+        "fields": {
+          "affected": true,
+          "items": [
+            "Schedule ID",
+            "Examiner",
+            "Organization",
+            "Test Date",
+            "Start Time",
+            "End Time",
+            "Schedule Status"
+          ],
+          "reason": "These fields are visible to a Proctor when viewing test schedules."
+        },
+        "workflows": {
+          "affected": false,
+          "items": [],
+          "reason": "Proctor only views the Calendar in read-only mode and does not change, trigger, or participate in the Test Scheduling or Tablet Testing workflow logic."
+        },
+        "reports": {
+          "affected": false,
+          "items": [],
+          "reason": "No reporting capability requested for this role."
+        },
+        "web services": {
+          "affected": false,
+          "items": [],
+          "reason": "No web service integration involved in viewing test status."
+        },
+        "business rules": {
+          "affected": false,
+          "items": [],
+          "reason": "No scheduling or result business rules are triggered by read-only viewing."
+        },
+        "notifications": {
+          "affected": false,
+          "items": [],
+          "reason": "No notifications are requested for this role."
+        },
+        "event logging": {
+          "affected": true,
+          "items": [
+            "USER_CREATED",
+            "USER_UPDATED"
+          ],
+          "reason": "Creating or updating the new Proctor role/user account is logged like other user management actions."
+        }
+      }
+    }
+  ],
+  "review": {
+    "rounds": 3,
+    "verdict": "REVISE"
+  }
+}
