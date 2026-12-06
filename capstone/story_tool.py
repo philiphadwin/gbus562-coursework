@@ -21,7 +21,8 @@ The flow for one set of notes:
      glossary name for its touchpoint or start with "NEW: ". A name that differs only in capital
      letters gets the glossary spelling; any other name gets "NEW: " and an open question. If
      the reviewer still says REVISE after the last revision, a warning goes at the start of
-     message and the reviewer's last reasons go in open_questions.
+     message and the reviewer's last reasons go in review_notes (a list on every result,
+     empty unless the reviewer never approved).
 Every request, including one that fails, appends one line to runs/log.jsonl: timestamp, model,
 input (the notes, redacted), output (the full result), input_tokens, output_tokens, seconds,
 then status, claude_calls, review_rounds, verdict, guardrail_tripped. runs/run-log.jsonl is the
@@ -299,14 +300,10 @@ UNAPPROVED_WARNING = ("The reviewer did not approve this draft after {n} revisio
 
 def warn_unapproved(draft, reasons):
     """Output guardrail: the reviewer still said REVISE after the last revision. Puts a warning
-    at the start of message and the reviewer's last reasons in every story's open_questions
-    (in questions when there are no stories), so the BA sees why."""
+    at the start of message and the reviewer's last reasons in review_notes, so the BA sees
+    why. open_questions and questions keep only the writer's questions."""
     draft["message"] = f"{UNAPPROVED_WARNING.format(n=MAX_REVISIONS)} {draft['message']}".strip()
-    notes = [f"Reviewer: {r}" for r in reasons]
-    for story in draft["stories"]:
-        story["open_questions"] += notes
-    if not draft["stories"]:
-        draft["questions"] += notes
+    draft["review_notes"] = list(reasons)
 
 
 def enforce_glossary(draft, glossary):
@@ -445,7 +442,8 @@ def _run(notes, client, collection, say, usage, model):
         say("-> Output guardrail: the reviewer never approved; warning and reasons added.")
     guardrail = bool(fixes) or verdict == "REVISE"
 
-    result = {**draft, "review": {"rounds": rounds, "verdict": verdict}}
+    result = {**draft, "review_notes": draft.get("review_notes", []),
+              "review": {"rounds": rounds, "verdict": verdict}}
     return result, rounds, verdict, guardrail
 
 
