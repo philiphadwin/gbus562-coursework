@@ -38,6 +38,16 @@ Demo video: [link to come]
 *How a request flows: the BA's notes pass an input check, retrieval, a writer and a reviewer
 (Claude), and an output guardrail before a BA reviews the draft stories.*
 
+### The app
+
+![The Streamlit app drafting a story for a daily test limit change](images/app-typical-1.png)
+
+*A typical request: the tool drafts a story with acceptance criteria and all ten touchpoints, and the reviewer approves it.*
+
+![Notes with personal details refused in code, with no Claude call](images/app-refused.png)
+
+*Notes containing an SSN and a license number are refused in code before any Claude call, at $0.0000.*
+
 ## How to Run
 
 You need Python 3.13 and an Anthropic API key. These commands are for Windows (PowerShell or
