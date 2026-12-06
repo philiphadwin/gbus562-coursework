@@ -22,7 +22,10 @@ The flow for one set of notes:
      letters gets the glossary spelling; any other name gets "NEW: " and an open question. If
      the reviewer still says REVISE after the last revision, a warning goes at the start of
      message and the reviewer's last reasons go in open_questions.
-Every run appends one line to runs/run-log.jsonl.
+Every request, including one that fails, appends one line to runs/log.jsonl: timestamp, model,
+input (the notes, redacted), output (the full result), input_tokens, output_tokens, seconds,
+then status, claude_calls, review_rounds, verdict, guardrail_tripped. runs/run-log.jsonl is the
+older log, kept as history and no longer written.
 
 The prompts are read from their files on every run. The API key is read at run time from
 ANTHROPIC_API_KEY, or from "API-Key.txt" / "API Key.txt" in the folder above the repository.
@@ -53,13 +56,13 @@ REPO = HERE.parent
 GUIDE_FILE = HERE / "data" / "user-guide.md"
 GLOSSARY_FILE = HERE / "data" / "glossary.json"
 PROMPTS_DIR = HERE / "prompts"
-RUN_LOG = HERE / "runs" / "run-log.jsonl"
+RUN_LOG = HERE / "runs" / "log.jsonl"  # append only; runs/run-log.jsonl is old history
 DB_DIR = HERE / "chroma_db"  # ignored by Git; rebuilt automatically when the guide changes
 COLLECTION = "skillsgate_guide_sections"
 # The key sits in the folder above the repository, never inside it.
 KEY_FILES = [REPO.parent / "API-Key.txt", REPO.parent / "API Key.txt"]
 
-MODEL = "claude-sonnet-5"
+MODEL = "claude-haiku-5-5"  # chosen in Week 7; --model overrides it
 WRITER_EFFORT = "low"        # writer thinks, briefly
 WRITER_MAX_TOKENS = 6000
 REVIEWER_EFFORT = "medium"
@@ -67,8 +70,10 @@ REVIEWER_MAX_TOKENS = 500    # reviewer runs with thinking off, so this is all v
 MAX_REVISIONS = 1
 HELD_CUT_OFF = "response cut off at token limit"
 TOP_K = 4
-# Claude Sonnet 5 prices in dollars per million tokens, for cost estimates.
-PRICES = {"input": 2.00, "output": 10.00, "cache_write": 2.50, "cache_read": 0.20}
+# Prices in dollars per million tokens, by model, for the cost estimate printed after each
+# request. A model not listed here gets tokens and seconds only, with no $ figure.
+PRICES = {"claude-haiku-5-5": (0.10, 0.50),   # (input, output), as in week-07/prices.csv
+          "claude-sonnet-5": (2.00, 10.00)}
 
 TOUCHPOINTS = ["roles", "permissions", "screens", "fields", "workflows", "reports",
                "web services", "business rules", "notifications", "event logging"]
@@ -212,9 +217,14 @@ def new_usage():
     return {"calls": 0, "input": 0, "output": 0, "cache_write": 0, "cache_read": 0}
 
 
-def cost(usage):
-    """Estimated dollars at Claude Sonnet 5 prices."""
-    return sum(usage[k] * PRICES[k] for k in PRICES) / 1_000_000
+def cost(usage, model):
+    """Estimated dollars at the model's prices, or None if the model isn't in PRICES.
+    (Caching is off, so every input token is charged at the input price.)"""
+    if model not in PRICES:
+        return None
+    in_price, out_price = PRICES[model]
+    total_in = usage["input"] + usage["cache_write"] + usage["cache_read"]
+    return (total_in * in_price + usage["output"] * out_price) / 1_000_000
 
 
 class CutOff(Exception):
@@ -334,10 +344,41 @@ def generate_stories(notes, client=None, collection=None, verbose=True, usage=No
     Prints each handoff and the tokens used (verbose=False to keep quiet). Pass a dict from
     new_usage() as usage to get back the token totals across every Claude call and, in
     usage["seconds"], the time for the whole request. model is the Claude model ID for every
-    call (default MODEL). Appends one line to runs/run-log.jsonl."""
+    call (default MODEL). Appends one line to runs/log.jsonl, also when the request fails
+    (then the error is raised again after logging)."""
     say = (lambda m: print(m, file=sys.stderr, flush=True)) if verbose else (lambda m: None)
     usage = usage if usage is not None else new_usage()
     start = time.perf_counter()
+    rounds, verdict, held, guardrail, error = 0, "NOT RUN", False, False, None
+    try:
+        result, rounds, verdict, guardrail = _run(notes, client, collection, say, usage, model)
+    except Exception as e:
+        error = e
+        result = {"status": "error", "error": f"{type(e).__name__}: {e}"}
+
+    seconds = round(time.perf_counter() - start, 1)
+    usage["seconds"] = seconds
+    total_in = usage["input"] + usage["cache_write"] + usage["cache_read"]
+    dollars = cost(usage, model)
+    say(f"-> Done: {result['status']}, review {verdict} after {rounds} round(s), "
+        f"{total_in:,} input + {usage['output']:,} output tokens, "
+        + (f"about ${dollars:.4f}, " if dollars is not None else "") + f"{seconds}s")
+
+    RUN_LOG.parent.mkdir(parents=True, exist_ok=True)
+    entry = {"timestamp": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+             "model": model, "input": redact(notes), "output": result,
+             "input_tokens": total_in, "output_tokens": usage["output"], "seconds": seconds,
+             "status": result["status"], "claude_calls": usage["calls"],
+             "review_rounds": rounds, "verdict": verdict, "guardrail_tripped": guardrail}
+    with RUN_LOG.open("a", encoding="utf-8") as f:  # append only, never rewritten
+        f.write(json.dumps(entry, ensure_ascii=False) + "\n")
+    if error is not None:
+        raise error
+    return result
+
+
+def _run(notes, client, collection, say, usage, model):
+    """The flow for one request. Returns (result, review rounds, verdict, guardrail tripped)."""
     rounds, verdict, held = 0, "NOT RUN", False
 
     found = personal_data(notes)
@@ -398,24 +439,7 @@ def generate_stories(notes, client=None, collection=None, verbose=True, usage=No
     guardrail = bool(fixes) or verdict == "REVISE"
 
     result = {**draft, "review": {"rounds": rounds, "verdict": verdict}}
-    seconds = round(time.perf_counter() - start, 1)
-    usage["seconds"] = seconds
-    total_in = usage["input"] + usage["cache_write"] + usage["cache_read"]
-    say(f"-> Done: {result['status']}, review {verdict} after {rounds} round(s), "
-        f"{total_in:,} input + {usage['output']:,} output tokens, about ${cost(usage):.2f}, "
-        f"{seconds}s")
-
-    RUN_LOG.parent.mkdir(parents=True, exist_ok=True)
-    entry = {"timestamp": datetime.now(timezone.utc).isoformat(timespec="seconds"),
-             "notes": redact(notes), "model": model, "status": result["status"],
-             "review_rounds": rounds, "verdict": verdict,
-             "input_tokens": total_in, "output_tokens": usage["output"],
-             "cache_read_tokens": usage["cache_read"], "cache_write_tokens": usage["cache_write"],
-             "claude_calls": usage["calls"], "guardrail_tripped": guardrail,
-             "seconds": seconds}
-    with RUN_LOG.open("a", encoding="utf-8") as f:
-        f.write(json.dumps(entry) + "\n")
-    return result
+    return result, rounds, verdict, guardrail
 
 
 def main():
@@ -423,11 +447,12 @@ def main():
     sys.stderr.reconfigure(encoding="utf-8")
     parser = argparse.ArgumentParser(description="Draft SkillsGate user stories from BA notes.")
     parser.add_argument("--notes", required=True, help="The requirement notes, in quotes.")
+    parser.add_argument("--model", default=MODEL, help=f"Claude model ID (default {MODEL}).")
     args = parser.parse_args()
     if not args.notes.strip():
         sys.exit("The notes are empty.")
     try:
-        result = generate_stories(args.notes.strip())
+        result = generate_stories(args.notes.strip(), model=args.model)
     except anthropic.AuthenticationError:
         sys.exit("The API key was rejected.")
     except anthropic.APIStatusError as e:
