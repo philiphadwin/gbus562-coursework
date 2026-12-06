@@ -192,10 +192,17 @@ def get_collection():
     return col
 
 
+ALWAYS_SENT = "Business rules"  # the glossary has only the rule IDs, so the rule text always goes
+
+
 def retrieve(notes, collection=None):
-    """The TOP_K chunks most relevant to the notes: [(title, text), ...]."""
-    res = (collection or get_collection()).query(query_texts=[notes], n_results=TOP_K)
-    return [(m["title"], d) for m, d in zip(res["metadatas"][0], res["documents"][0])]
+    """The TOP_K chunks most relevant to the notes, not counting the Business rules section,
+    followed by the Business rules section, always: [(title, text), ...]."""
+    res = (collection or get_collection()).query(query_texts=[notes], n_results=TOP_K + 1)
+    chunks = [(m["title"], d) for m, d in zip(res["metadatas"][0], res["documents"][0])
+              if m["title"] != ALWAYS_SENT][:TOP_K]
+    rules = next(c for c in guide_chunks() if c["title"] == ALWAYS_SENT)
+    return chunks + [(ALWAYS_SENT, f"{ALWAYS_SENT}\n{rules['text']}")]
 
 
 # ---------- Claude ----------
