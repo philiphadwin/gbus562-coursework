@@ -18,11 +18,11 @@ Model: claude-haiku-5-5
 
 Prices used: $0.10 per million input tokens and $0.50 per million output tokens
 
-Cost per run: $0.0025
+Cost per run: $0.0022
 
 Monthly volume: 80
 
-Monthly cost: $0.20
+Monthly cost: $0.176
 
 ## Example Run
 
