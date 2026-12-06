@@ -8,11 +8,15 @@ The flow for one set of notes:
   1. Retrieve: user-guide.md is split into chunks, one per section (one per screen in
      "Screens and fields"), never mid-sentence, and indexed with Chroma. The 4 chunks most
      relevant to the notes are retrieved. glossary.json is always sent with them.
-  2. Write: one Claude call with prompts/writer.txt, the chunks, the glossary, and the notes.
-  3. Review: one Claude call with prompts/reviewer.txt, the same chunks, the glossary, the
-     notes, and the draft. It returns APPROVE, or REVISE with reasons. Checks in code add a
+  2. Write: one Claude call with prompts/writer.txt, the chunks, the glossary, and the notes
+     (thinking at WRITER_EFFORT, at most WRITER_MAX_TOKENS).
+  3. Review: one Claude call with prompts/reviewer.txt, the same chunks, the notes, and the
+     draft, but not the glossary: names are checked in code (thinking off, at most
+     REVIEWER_MAX_TOKENS). It returns APPROVE, or REVISE with reasons. Checks in code add a
      REVISE reason for any item that isn't a glossary name and doesn't start with "NEW: ".
-     On REVISE the writer revises, at most MAX_REVISIONS times.
+     On REVISE the writer revises, at most MAX_REVISIONS times, so at most 4 Claude calls.
+     If any reply is cut off at its token limit, nothing is retried: the result is status
+     "held" with held_because "response cut off at token limit".
   4. Output guardrail, in code, on the final draft: every name in every items list must be a
      glossary name for its touchpoint or start with "NEW: ". A name that differs only in capital
      letters gets the glossary spelling; any other name gets "NEW: " and an open question. If
@@ -56,9 +60,12 @@ COLLECTION = "skillsgate_guide_sections"
 KEY_FILES = [REPO.parent / "API-Key.txt", REPO.parent / "API Key.txt"]
 
 MODEL = "claude-sonnet-5"
-EFFORT = "medium"
-MAX_TOKENS = 16000
-MAX_REVISIONS = 2
+WRITER_EFFORT = "low"        # writer thinks, briefly
+WRITER_MAX_TOKENS = 6000
+REVIEWER_EFFORT = "medium"
+REVIEWER_MAX_TOKENS = 500    # reviewer runs with thinking off, so this is all verdict
+MAX_REVISIONS = 1
+HELD_CUT_OFF = "response cut off at token limit"
 TOP_K = 4
 # Claude Sonnet 5 prices in dollars per million tokens, for cost estimates.
 PRICES = {"input": 2.00, "output": 10.00, "cache_write": 2.50, "cache_read": 0.20}
@@ -125,9 +132,11 @@ def load_glossary():
     return {k: v for k, v in data.items() if isinstance(v, list)}
 
 
-def system_prompt(name, glossary):
-    """The role prompt (read from its file on every run) followed by the glossary."""
+def system_prompt(name, glossary=None):
+    """The role prompt (read from its file on every run), followed by the glossary if given."""
     prompt = (PROMPTS_DIR / f"{name}.txt").read_text(encoding="utf-8-sig").strip()
+    if glossary is None:
+        return prompt
     return f"{prompt}\n\nGlossary (the only allowed names):\n{json.dumps(glossary, indent=1)}"
 
 
@@ -208,14 +217,22 @@ def cost(usage):
     return sum(usage[k] * PRICES[k] for k in PRICES) / 1_000_000
 
 
-def call_claude(client, system, user_text, schema, usage, say, label):
-    """One Claude call with structured output. Prints the tokens used. Returns the parsed JSON."""
+class CutOff(Exception):
+    """A reply hit its max_tokens limit. Not retried: the request is held."""
+
+
+def call_claude(client, system, user_text, schema, usage, say, label, max_tokens, effort,
+                thinking_off=False, model=MODEL):
+    """One Claude call with structured output. Prints the tokens used. Returns the parsed JSON.
+    Raises CutOff if the reply hits max_tokens (its tokens are still counted)."""
+    extra = {"thinking": {"type": "disabled"}} if thinking_off else {}
     response = client.messages.create(
-        model=MODEL,
-        max_tokens=MAX_TOKENS,
-        output_config={"effort": EFFORT, "format": {"type": "json_schema", "schema": schema}},
-        system=[{"type": "text", "text": system, "cache_control": {"type": "ephemeral"}}],
+        model=model,
+        max_tokens=max_tokens,
+        output_config={"effort": effort, "format": {"type": "json_schema", "schema": schema}},
+        system=system,
         messages=[{"role": "user", "content": user_text}],
+        **extra,
     )
     u = response.usage
     step = {"input": u.input_tokens or 0, "output": u.output_tokens or 0,
@@ -230,7 +247,7 @@ def call_claude(client, system, user_text, schema, usage, say, label):
     if response.stop_reason == "refusal":
         raise RuntimeError(f"Claude declined the {label} request.")
     if response.stop_reason == "max_tokens":
-        raise RuntimeError(f"The {label} reply was cut off (max_tokens).")
+        raise CutOff(label)
     return json.loads("".join(b.text for b in response.content if b.type == "text"))
 
 
@@ -259,7 +276,7 @@ def name_problems(draft, glossary):
     return problems
 
 
-UNAPPROVED_WARNING = ("The reviewer did not approve this draft after {n} revisions; check it "
+UNAPPROVED_WARNING = ("The reviewer did not approve this draft after {n} revision(s); check it "
                       "before using it.")
 
 
@@ -312,14 +329,16 @@ def redact(notes):
 
 # ---------- the whole flow ----------
 
-def generate_stories(notes, client=None, collection=None, verbose=True, usage=None):
+def generate_stories(notes, client=None, collection=None, verbose=True, usage=None, model=MODEL):
     """Notes in, the result dict out (status, message, questions, stories, review).
     Prints each handoff and the tokens used (verbose=False to keep quiet). Pass a dict from
-    new_usage() as usage to get the token counts back. Appends one line to runs/run-log.jsonl."""
+    new_usage() as usage to get back the token totals across every Claude call and, in
+    usage["seconds"], the time for the whole request. model is the Claude model ID for every
+    call (default MODEL). Appends one line to runs/run-log.jsonl."""
     say = (lambda m: print(m, file=sys.stderr, flush=True)) if verbose else (lambda m: None)
     usage = usage if usage is not None else new_usage()
     start = time.perf_counter()
-    rounds, verdict = 0, "NOT RUN"
+    rounds, verdict, held = 0, "NOT RUN", False
 
     found = personal_data(notes)
     if found:
@@ -333,43 +352,54 @@ def generate_stories(notes, client=None, collection=None, verbose=True, usage=No
         chunks = retrieve(notes, collection)
         say(f"-> Retriever: {len(chunks)} chunks: {'; '.join(t for t, _ in chunks)}")
         context = context_text(chunks, notes)
-        writer, reviewer = system_prompt("writer", glossary), system_prompt("reviewer", glossary)
+        # The reviewer doesn't get the glossary: names are checked in code (name_problems).
+        writer, reviewer = system_prompt("writer", glossary), system_prompt("reviewer")
+        write = dict(max_tokens=WRITER_MAX_TOKENS, effort=WRITER_EFFORT, model=model)
+        review = dict(max_tokens=REVIEWER_MAX_TOKENS, effort=REVIEWER_EFFORT, thinking_off=True,
+                      model=model)
 
-        say("-> Writer: drafting")
-        draft = call_claude(client, writer, context, DRAFT_SCHEMA, usage, say, "Writer")
-        say(f"   Writer -> Reviewer: status {draft['status']}, {len(draft['stories'])} stories")
-        while True:
-            rounds += 1
-            rv = call_claude(client, reviewer,
-                             f"{context}\n\nDraft:\n{json.dumps(draft, indent=1)}",
-                             REVIEW_SCHEMA, usage, say, f"Reviewer (round {rounds})")
-            code = name_problems(draft, glossary)
-            reasons = rv["reasons"] + [f"Code check: {p}" for p in code]
-            verdict = "REVISE" if code else rv["verdict"]
-            say(f"   Reviewer: {verdict}" + "".join(f"\n     - {r}" for r in reasons
-                                                   if verdict == "REVISE"))
-            if verdict == "APPROVE" or rounds > MAX_REVISIONS:
-                break
-            say(f"   Reviewer -> Writer: revision {rounds} of {MAX_REVISIONS}")
-            draft = call_claude(
-                client, writer,
-                f"{context}\n\nYour previous draft:\n{json.dumps(draft, indent=1)}\n\n"
-                "The reviewer asked for these changes:\n" + "\n".join(f"- {r}" for r in reasons)
-                + "\n\nWrite the revised draft.",
-                DRAFT_SCHEMA, usage, say, f"Writer (revision {rounds})")
+        try:
+            say("-> Writer: drafting")
+            draft = call_claude(client, writer, context, DRAFT_SCHEMA, usage, say, "Writer", **write)
             say(f"   Writer -> Reviewer: status {draft['status']}, {len(draft['stories'])} stories")
+            while True:
+                rounds += 1
+                rv = call_claude(client, reviewer,
+                                 f"{context}\n\nDraft:\n{json.dumps(draft, indent=1)}",
+                                 REVIEW_SCHEMA, usage, say, f"Reviewer (round {rounds})", **review)
+                code = name_problems(draft, glossary)
+                reasons = rv["reasons"] + [f"Code check: {p}" for p in code]
+                verdict = "REVISE" if code else rv["verdict"]
+                say(f"   Reviewer: {verdict}" + "".join(f"\n     - {r}" for r in reasons
+                                                       if verdict == "REVISE"))
+                if verdict == "APPROVE" or rounds > MAX_REVISIONS:
+                    break
+                say(f"   Reviewer -> Writer: revision {rounds} of {MAX_REVISIONS}")
+                draft = call_claude(
+                    client, writer,
+                    f"{context}\n\nYour previous draft:\n{json.dumps(draft, indent=1)}\n\n"
+                    "The reviewer asked for these changes:\n" + "\n".join(f"- {r}" for r in reasons)
+                    + "\n\nWrite the revised draft.",
+                    DRAFT_SCHEMA, usage, say, f"Writer (revision {rounds})", **write)
+                say(f"   Writer -> Reviewer: status {draft['status']}, {len(draft['stories'])} stories")
+        except CutOff as e:
+            held = True
+            say(f"-> {e} reply cut off at its token limit: held, not retried.")
+            draft = {"status": "held", "held_because": HELD_CUT_OFF,
+                     "message": "", "questions": [], "stories": []}
 
     # Output guardrail, in code, on the final draft before anyone uses it.
-    fixes = enforce_glossary(draft, glossary) if not found else []
+    fixes = enforce_glossary(draft, glossary) if not (found or held) else []
     for f in fixes:
         say(f"-> Output guardrail: name fixed: {f}")
-    if verdict == "REVISE":
+    if verdict == "REVISE" and not held:
         warn_unapproved(draft, reasons)
         say("-> Output guardrail: the reviewer never approved; warning and reasons added.")
     guardrail = bool(fixes) or verdict == "REVISE"
 
     result = {**draft, "review": {"rounds": rounds, "verdict": verdict}}
     seconds = round(time.perf_counter() - start, 1)
+    usage["seconds"] = seconds
     total_in = usage["input"] + usage["cache_write"] + usage["cache_read"]
     say(f"-> Done: {result['status']}, review {verdict} after {rounds} round(s), "
         f"{total_in:,} input + {usage['output']:,} output tokens, about ${cost(usage):.2f}, "
@@ -377,7 +407,7 @@ def generate_stories(notes, client=None, collection=None, verbose=True, usage=No
 
     RUN_LOG.parent.mkdir(parents=True, exist_ok=True)
     entry = {"timestamp": datetime.now(timezone.utc).isoformat(timespec="seconds"),
-             "notes": redact(notes), "model": MODEL, "status": result["status"],
+             "notes": redact(notes), "model": model, "status": result["status"],
              "review_rounds": rounds, "verdict": verdict,
              "input_tokens": total_in, "output_tokens": usage["output"],
              "cache_read_tokens": usage["cache_read"], "cache_write_tokens": usage["cache_write"],

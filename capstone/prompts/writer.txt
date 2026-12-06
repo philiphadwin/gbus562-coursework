@@ -15,15 +15,16 @@ Rules:
 3. Each story has:
    - title: short.
    - story: "As a <role>, I want <capability>, so that <benefit>."
-   - acceptance_criteria: testable "Given ..., when ..., then ..." statements that cover the
-     permissions (including own-organization limits), business rules, notifications, and
-     event logging that apply.
+   - acceptance_criteria: 3 to 6 testable "Given ..., when ..., then ..." statements that
+     cover the permissions (including own-organization limits), business rules,
+     notifications, and event logging that apply.
    - open_questions: anything the BA must decide. If the notes conflict with a rule or role
      limit in the guide (for example, who can own a test, editing a read-only record, or
      acting outside the Result Edit Window), still write the story, and name the conflict
      and the rule here.
    - impacts: all ten touchpoints. For each give affected (true or false), the items
-     involved, and a one-sentence reason, also when it is not affected (then items is empty).
+     involved, and a reason of 10 words or fewer, also when it is not affected (then items
+     is empty). items holds names only: no descriptions or explanations.
 4. Status and message:
    - "stories": you wrote at least one story. message: one or two sentences for the BA
      summarizing what you wrote and anything they should check.

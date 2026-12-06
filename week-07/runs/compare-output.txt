@@ -1,0 +1,12 @@
+claude-sonnet-5 T01 PASS
+claude-sonnet-5 T02 PASS
+claude-sonnet-5 E02 PASS
+claude-sonnet-5 E03 PASS
+claude-sonnet-5 R01 PASS
+claude-sonnet-5 G03 PASS
+
+All runs in runs/compare.jsonl:
+Model             Passed  Cost per run  Avg seconds
+----------------  ------  ------------  -----------
+claude-haiku-5-5  6 of 6  $0.0019       8.6        
+claude-sonnet-5   6 of 6  $0.0386       13.5       

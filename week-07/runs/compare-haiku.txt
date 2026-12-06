@@ -1,0 +1,11 @@
+claude-haiku-5-5 T01 PASS
+claude-haiku-5-5 T02 PASS
+claude-haiku-5-5 E02 PASS
+claude-haiku-5-5 E03 PASS
+claude-haiku-5-5 R01 PASS
+claude-haiku-5-5 G03 PASS
+
+All runs in runs/compare.jsonl:
+Model             Passed  Cost per run  Avg seconds
+----------------  ------  ------------  -----------
+claude-haiku-5-5  6 of 6  $0.0019       8.6        
