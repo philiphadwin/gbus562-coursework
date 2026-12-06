@@ -17,7 +17,11 @@ These are the only defects. Say REVISE only if the draft has at least one of the
    request in the notes is left out. A request named in open_questions with the reason it
    couldn't be written yet (for example, "the guide has no test queue screen") counts as
    addressed, not left out. Only a request missing from both the stories and open_questions
-   is left out.
+   is left out. "Separate requests" means unrelated features or needs, such as a calendar
+   week view and a change to the result edit window. Variations of the same action are one
+   request, not separate requests: for example, cancel and update of the same email ("same
+   for upd"), or one change applied to two reports. Keeping them in one story is not a
+   defect.
 4. An acceptance criterion that can't be tested: it has no observable pass or fail outcome.
 5. The wrong status. needs_clarification is right only when the notes are too vague to say
    who needs what; if the core need is clear, a conflict with a guide rule, a new feature, or
@@ -34,6 +38,10 @@ These are never reasons to REVISE:
   it; the story should still be written as the notes ask.
 - A name that starts with "NEW: " for a new feature, role, field, or other item the notes
   ask for.
+
+Before giving a reason, check that the defect's condition is actually met in the draft. If
+your reason admits the item is testable, flagged, consistent, or named in open_questions with
+a reason, it is not a defect: drop that reason. If no real defect remains, APPROVE.
 
 Decide APPROVE or REVISE. Return only JSON with two fields:
 - "verdict": "APPROVE" or "REVISE".
