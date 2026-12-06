@@ -31,7 +31,7 @@ Washington). They do not describe any real system or person.
 
 ## Demo
 
-Demo video: [link to come]
+Demo video: [Watch the demo video (Google Drive)](https://drive.google.com/file/d/15vqmzdOL36Mnn_ACAzMeMO__ykbi_TpD/view?usp=sharing)
 
 ![How a request flows through the SkillsGate user story generator](images/how-it-works.png)
 
